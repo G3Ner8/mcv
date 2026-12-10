@@ -4,6 +4,39 @@ All notable changes to mcv are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and mcv uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.5] - 2026-12-10
+
+From the logs of 151 real tasks on three projects, 20 November to 9 December, checked against
+the workers' and the coordinators' transcripts.
+
+### Fixed
+
+- `remove` and `prompt` refused a worker that had just reported, as "working". A worker writes
+  its report a moment before its turn ends, while it still prints its closing words, and the
+  watcher prints the report at once. Measured: 11 refusals (9 `remove`, 2 `prompt`) all came 0
+  to 7 seconds before the turn ended, every turn ended 2 to 12 seconds after its report, and the
+  coordinator then sent the same command again up to 29 minutes later. Both now wait, asking
+  herdr once a second, for a worker still working within 30 seconds of its last report (a
+  question, a result, a wait; not a note). `MCV_SETTLE_WAIT` sets the seconds.
+- A dialog left without going on said nothing. When the user picked No on a worker's dialog, or
+  pressed Esc, Claude ended the turn at its prompt and the watcher stayed silent: it printed a
+  change from a dialog only to working. In a real run the user pressed No on a push dialog by
+  mistake, and the coordinator heard nothing until the user asked. herdr reads that screen as
+  `idle` (measured with `herdr agent explain` on the worker's real screen), and Claude runs no
+  Stop hook after an interrupt (none in the worker's transcript), so the watcher now prints
+  `STOPPED` for a change from a dialog to idle or done, saying the dialog was left.
+
+### Not changed
+
+- The 30-minute limit on a wait a worker announces. In one real run a background script hung
+  and the user wondered after 18 minutes; of 301 announced waits, 33 lasted 20 minutes or more
+  and 13 lasted 30 or more, so a limit of 20 would wake the coordinator about 20 more times
+  for work that was only long.
+
+### Not yet tried for real
+
+- Both fixes are tested against the fake herdr; neither has run with a real coordinator yet.
+
 ## [0.3.4] - 2026-11-20
 
 From the logs of 63 real tasks on two projects, 16 to 20 November, and a test pass over 0.3.3.

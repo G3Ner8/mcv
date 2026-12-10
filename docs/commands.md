@@ -103,7 +103,9 @@ the worker said.
   has started, and check back with `read`.
 - **A busy worker is refused,** unless the text is an answer (`--answers q<n>`) or an order
   (`--order`): then nothing is sent, the text is kept as pending, to be sent when the worker
-  stops, and the output says `queued`.
+  stops, and the output says `queued`. A worker writes its report a few seconds before its
+  turn ends, so one still working within 30 seconds of its last report (a question, a result,
+  a wait; not a note) is waited for first (`MCV_SETTLE_WAIT` sets the seconds).
 - **`--answers q<n>`** sends an answer and records it: as answered when it went in, as pending
   when the worker is busy. `--order` does the same for an order that answers nothing. Given
   more than once (`--answers q1 --answers q2`), one text answers several ids in one send: the
@@ -134,7 +136,8 @@ then says the worker is no longer running Claude. `agents` lists every herdr age
 `remove <project>/<id>` closes a worker and deletes its worktree.
 
 - **It refuses** while the worker is working or waiting at a dialog, while the worktree has
-  uncommitted or untracked files, and when git cannot read it.
+  uncommitted or untracked files, and when git cannot read it. A worker still working right
+  after its report is waited for first, as `prompt` does.
 - **Ignored files go with the worktree.** Files your `.gitignore` ignores (build output,
   dependencies, a local `.env`) are deleted.
 - **The branch stays** as a local branch; push it first if you need it elsewhere. A branch that

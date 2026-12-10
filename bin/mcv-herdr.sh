@@ -94,6 +94,10 @@
 #       stopped worker as it is; for a busy one it is queued under a new
 #       order id (prints "queued": o<n>), to be sent later with --answers.
 #       Without either option a busy worker is refused, as before.
+#       A worker still working within MCV_SETTLE_WAIT seconds (default 30)
+#       of its last report (a question, done, failed, blocked or waiting; not
+#       a note) is waited for first, asked once a second: it writes the report
+#       a moment before its turn ends. Busy is what it still is after that.
 #   read <project>/<id> [<lines>]
 #       Print the last lines of the worker's terminal (default 80), plain text,
 #       also after Claude has exited there.
@@ -106,7 +110,8 @@
 #       Close the worker, delete its worktree folder and the task's mcv state,
 #       after copying the task's meta, status log and transcript paths to
 #       <project>/history/<id>-<UTC time>/ (printed as "history").
-#       Refused while the worker is working or at a dialog, and while the
+#       Refused while the worker is working or at a dialog (one still working
+#       just after its report is waited for first, as prompt does), and while the
 #       worktree has uncommitted or untracked files, or git cannot read it;
 #       ignored files are deleted with it. The branch is kept, as a local
 #       branch (branch_kept); push it first if you need it. A branch still at
@@ -219,6 +224,37 @@ h_try() {
 # One field of herdr's JSON output, or nothing when the output is not what
 # this script expects, so callers fail with a sentence, not a jq error.
 jfield() { jq -r "$2 // empty" <<<"$1" 2>/dev/null || true; }
+
+# A worker writes its report (a question, done, failed, blocked, or a wait
+# it announces) a moment before its turn ends: it still prints its closing
+# words. Measured on 11 refusals in real runs: the turn ended 2 to 12
+# seconds after the report, and the coordinator, woken by the report, had
+# sent remove or prompt 0 to 7 seconds before that. So a worker herdr
+# reports working within SETTLE seconds of its last report is asked again
+# once a second, until it is no longer working or the window has passed. A
+# note is not a report: a worker goes on after one. settle updates the
+# caller's own `status` (bash lets a function set its caller's locals) to
+# the last state herdr gave; when herdr cannot be asked, it stays working.
+SETTLE="${MCV_SETTLE_WAIT:-30}"
+settle() { # <task dir> <agent name>
+  [[ "$status" == working && "$SETTLE" =~ ^[0-9]+$ ]] || return 0
+  local last age s
+  last="$(awk -F'\t' '$2 ~ /^(needs-decision|done|failed|blocked|waiting)$/ { t = $1 } END { print t }' \
+    "$1/status.log" 2>/dev/null || true)"
+  [[ -n "$last" ]] || return 0
+  # jq reads the log's UTC time the same way on macOS and Linux; date does not.
+  age="$(jq -rn --arg t "$last" '(now - ($t | fromdateiso8601)) | floor' 2>/dev/null || true)"
+  [[ "$age" =~ ^-?[0-9]+$ ]] || return 0
+  while (( age < SETTLE )); do
+    sleep 1
+    age=$((age + 1))
+    h_try agent get "$2" || return 0
+    s="$(jfield "$HOUT" .result.agent.agent_status)"
+    [[ -n "$s" ]] || return 0
+    status="$s"
+    [[ "$status" == working ]] || return 0
+  done
+}
 
 # True when version $1 >= version $2. Compares the leading dotted numbers;
 # a suffix such as -beta is ignored.
@@ -1154,6 +1190,7 @@ cmd_prompt() {
   fi
   status="$(jfield "$HOUT" .result.agent.agent_status)"
   [[ -n "$status" ]] || die "herdr agent get gave unexpected output"
+  settle "$d" "$name"
   if [[ "$status" != idle && "$status" != "done" ]]; then
     # Behind Claude's folder trust question herdr reports idle or blocked,
     # and the SessionStart hook has not run yet.
@@ -1276,6 +1313,7 @@ cmd_remove() {
   if [[ -n "$name" ]]; then
     if h_try agent get "$name"; then
       status="$(jfield "$HOUT" .result.agent.agent_status)"
+      settle "$dir" "$name"
       [[ "$status" != working && "$status" != blocked ]] \
         || die "worker $1 is $status; let it stop (or stop it in its herdr pane), then remove it"
     elif [[ "$HERR_CODE" != agent_not_found && "$HERR_CODE" != agent_not_running ]]; then

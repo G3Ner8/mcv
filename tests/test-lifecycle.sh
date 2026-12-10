@@ -26,6 +26,9 @@ cd "$root" || exit 1
 mkdir -p "$root/bin"
 ln -s "$HERE/fixtures/fake-herdr.sh" "$root/bin/herdr"
 export PATH="$root/bin:$PATH" HERDR_ENV=1 MCV_HOME="$root/home" FAKE_DIR="$root/fake"
+# A busy worker that has just reported is waited for (checked at the end);
+# elsewhere a busy worker stays busy, so that wait would only slow the checks.
+export MCV_SETTLE_WAIT=0
 export GIT_CONFIG_GLOBAL=/dev/null GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@t \
   GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@t
 
@@ -469,6 +472,54 @@ expect "several ids to a stopped worker: one send answers them all, a thing to d
 expect "the journal names every id" 'grep -qF "answered q1 q2 q3" "$j"' "$(tail -2 "$j")"
 expect "answered lines are kept the same way" \
   '[[ "$(awk -F"\t" "\$2 == \"answered\" { print \$3 \"=\" \$4 }" "$log" | tr "\n" "|")" == "q1=#1 b: per order. #2 a: oat. #3 ok|q2=with q1|q3=with q1|" ]]' "$(cat "$log")"
+
+# A worker writes its report a moment before its turn ends: it still prints
+# its closing words. Measured on 11 refusals in real runs: the turn ended 2
+# to 12 seconds after the report, and the coordinator, woken by the report,
+# had sent remove or prompt 0 to 7 seconds before that. Within
+# MCV_SETTLE_WAIT seconds of a report, both wait for the turn to end.
+export FAKE_DIR="$root/fake9"
+"$H" spawn set s1 "$repo" fix/s1 >/dev/null 2>&1
+"$H" spawn set s2 "$repo" fix/s2 >/dev/null 2>&1
+gets() { grep -c "^agent get set-$1" "$FAKE_DIR/calls"; }
+MCV_TASK=set/s1 "$ST" "done" "Pushed" >/dev/null
+printf 'working\nworking\nidle\n' >"$FAKE_DIR/states"
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=30 "$H" prompt set/s1 "next" --no-wait 2>&1)"; rc=$?
+expect "prompt right after a report waits for the turn to end, then sends" \
+  '[[ $rc -eq 0 && "$(jq -r .state <<<"$out" 2>/dev/null)" == working && "$(gets s1)" -eq 3 ]]' "rc=$rc $out gets=$(gets s1)"
+MCV_TASK=set/s1 "$ST" "done" "Next done" >/dev/null
+printf 'working\nidle\n' >"$FAKE_DIR/states"
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=30 "$H" remove set/s1 2>&1)"; rc=$?
+expect "remove right after a report waits for the turn to end, then removes" \
+  '[[ $rc -eq 0 && ! -f "$(meta set s1)" && "$(gets s1)" -eq 2 ]]' "rc=$rc $out gets=$(gets s1)"
+# A worker still working when the wait is over is refused as before.
+MCV_TASK=set/s2 "$ST" "done" "Pushed" >/dev/null
+printf 'working\n' >"$FAKE_DIR/states"
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=2 "$H" remove set/s2 2>&1)"; rc=$?
+expect "remove refuses a worker still working once the wait is over" \
+  '[[ $rc -eq 1 && "$out" == *"is working"* && -f "$(meta set s2)" && "$(gets s2)" -ge 2 ]]' "rc=$rc $out gets=$(gets s2)"
+MCV_TASK=set/s2 "$ST" needs-decision "Push it?" >/dev/null
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=2 "$H" prompt set/s2 "next" --no-wait 2>&1)"; rc=$?
+expect "and so does prompt" '[[ $rc -eq 1 && "$out" == *"is working"* && "$(gets s2)" -ge 2 ]]' "rc=$rc $out"
+# Past the window, a busy worker is refused at once: a report long ago says
+# nothing about when this turn ends.
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=0 "$H" remove set/s2 2>&1)"; rc=$?
+expect "a report older than the window: refused without waiting" \
+  '[[ $rc -eq 1 && "$out" == *"is working"* && "$(gets s2)" -eq 1 ]]' "rc=$rc $out gets=$(gets s2)"
+# A note is not a report: the worker goes on after it.
+MCV_TASK=set/s2 "$ST" note "halfway" >/dev/null
+sleep 1
+MCV_TASK=set/s2 "$ST" note "still going" >/dev/null
+: >"$FAKE_DIR/calls"
+out="$(MCV_SETTLE_WAIT=1 "$H" remove set/s2 2>&1)"; rc=$?
+expect "after a note only, the window counts from the last report" \
+  '[[ $rc -eq 1 && "$(gets s2)" -eq 1 ]]' "rc=$rc $out gets=$(gets s2)"
+rm -f "$FAKE_DIR/states"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]
