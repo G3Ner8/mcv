@@ -4,7 +4,7 @@ description: Coordinate several Claude Code sessions on one project from this on
 license: MIT
 user-invocable: true
 metadata:
-  version: "0.3.4"
+  version: "0.3.5"
   type: action
   status: experimental
   stack: any (needs herdr >= 0.9.5 with its Claude integration current, jq, git; this session must run inside a herdr pane)
@@ -155,7 +155,7 @@ versions `doctor` printed and the number of tasks under `$MCV_HOME/<project>/tas
 **`mcv`** <mcv> · <project> · herdr <herdr> · <n> workers
 ```
 
-For example **`mcv`** `0.3.4 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
+For example **`mcv`** `0.3.5 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
 span as written here. Never write a version from memory or
 from this file; if `mcv` is `unknown`, show it as it is. The status table's header carries the
 same version.
@@ -271,7 +271,7 @@ text. Lines that start with `|` under a `WAITING` are the dialog as the worker's
 | `BLOCKED · <text>` | The worker says it cannot continue. Tell the user why and ask what to do. |
 | `WAITING` | The worker stopped at a dialog on its screen. The lines under the event that start with `|` are that dialog: describe from them, in plain words, what it wants (which command, which file, which question) and which answers it offers, and ask the user. A long dialog comes as its top and its bottom, with a line between saying how many lines are left out. `read` its screen only when no such lines came or they do not say what is asked. Never approve it yourself; in this version the user approves or denies in the worker's herdr pane. If it is the folder trust question of a worker whose `spawn` just failed and you already asked about it, it is the same dialog: do not ask again. |
 | `RESUMED` | The dialog is gone: the user answered it in the worker's pane. Stop asking them about it; say in one line that the worker went on. |
-| `STOPPED` | The worker's turn ended without a report, or a wait it announced (`waiting` in its log) has lasted past the watcher's limit. This is not "finished". `read` its screen. If it is still waiting on something that is running, say nothing, or one line if the user is waiting on it; if what it waits on has died or hangs, tell the user. If it asked something in plain text, relay that as a question labelled `<id> (on screen)`. Report a task as finished only on `DONE`. It does not come for a worker that has reported (a question, `DONE`, `FAILED`, `BLOCKED`) and been sent nothing since: such a turn end, Claude compacting an idle worker say, changes nothing. |
+| `STOPPED` | The worker's turn ended without a report, it left a dialog without going on (the user picked No or pressed Esc in its pane: Claude then stops and waits at its prompt), or a wait it announced (`waiting` in its log) has lasted past the watcher's limit. This is not "finished". After a dialog, stop asking the user about it: tell them the worker stopped there and ask what it should do instead. `read` its screen. If it is still waiting on something that is running, say nothing, or one line if the user is waiting on it; if what it waits on has died or hangs, tell the user. If it asked something in plain text, relay that as a question labelled `<id> (on screen)`. Report a task as finished only on `DONE`. It does not come for a worker that has reported (a question, `DONE`, `FAILED`, `BLOCKED`) and been sent nothing since: such a turn end, Claude compacting an idle worker say, changes nothing. |
 | `DONE · <text>` | Relay it as a result card (below): the result, and after ` ¶ ` what waits for the user (`needs q2: ...`), what was checked and what is left. Offer removing the worker; do not remove it unasked. Start the next waiting worker, if any, and say so in the line under the mcv line. |
 | `FAILED · <text>` | Report the reason and ask what to do next. Start the next waiting worker, if any. |
 | `DELIVER qN · <answer>` | The worker has stopped, and the user's answer to `<id> #N` is still waiting to be sent (step 2 below). `read` its screen. If it is still waiting on that question, send this exact answer with `prompt --no-wait --answers qN`, which records it; do not ask the user again. If it has moved on (asked something else, or reported done), the answer was not given in its pane: tell the user, and ask whether to send it anyway, saying it answers `<id> #N`; send it with `--answers qN` on a yes, or if the user drops it record `mcv-status --task <project>/<id> answered qN "dropped by the user"`. If the output says `queued`, the worker was busy again and the answer is kept once more. A `DELIVER` comes once per pending line; one whose text is `with qM` was queued together with `qM`, and goes in the same send (`--answers qM --answers qN`). `DELIVER oN · <order>` is an order the user gave while the worker was busy ("Sending an order" below): `read` its screen and send it with `prompt --no-wait --answers oN`, unless what it asked for is already done (then tell the user and record `mcv-status --task <project>/<id> answered oN "already done"`). |
@@ -466,7 +466,7 @@ cart-fix's screen`. Never leave the description to show the helper's full path.
 **Where things stand.** One header line, then a table:
 
 ```
-mcv 0.3.4 · shop · 2 workers
+mcv 0.3.5 · shop · 2 workers
 
   worker       repo  branch              state      since  you
   cart-fix     web   fix/cart-total      QUESTION   3m     answer #1
@@ -547,7 +547,9 @@ table under "How mcv looks to the user".
   then it held no work. After the repository's last worker, it closes the repository workspace
   herdr opened for the workers, if nothing runs in it (`closed_workspace`). It
   refuses while the worker is working or at a dialog, and while the worktree has uncommitted or
-  untracked files; then tell the user, whose call it is. If it says something still writes to
+  untracked files; then tell the user, whose call it is. A worker that reported a moment ago is
+  still finishing its turn; `remove` and `prompt` wait up to 30 seconds for that, so a refusal
+  after a report means the worker really went on working. If it says something still writes to
   the worktree (a dev server the worker left running), tell the user what and where, stop it only
   on their word, and run the same `remove` again: it goes on from where it stopped. Do not
   delete the worktree folder, the task folder or the herdr workspace by hand.

@@ -11,7 +11,8 @@
 #                            SessionStart hook with the env from --settings,
 #                            as Claude with the plugin loaded does
 #                            (FAKE_NOHOOKS=1: as Claude without the plugin)
-#   agent get <name>         idle (or FAKE_AGENT_STATE) if <name> is in FAKE_DIR/agents,
+#   agent get <name>         idle (or FAKE_AGENT_STATE, or the next line of
+#                            FAKE_DIR/states) if <name> is in FAKE_DIR/agents,
 #                            else agent_not_found
 #   agent prompt <name> ...  reports working
 #   pane read <pane> ...     prints "screen of <pane>"
@@ -175,7 +176,17 @@ case "${1:-} ${2:-}" in
     ;;
   "agent get")
     grep -qxF "$3" "$D/agents" 2>/dev/null || fail agent_not_found "agent $3 not found"
-    printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "${FAKE_AGENT_STATE:-idle}"
+    state="${FAKE_AGENT_STATE:-idle}"
+    # FAKE_DIR/states, one state a line, is a worker whose state changes
+    # between calls: each call takes the first line, and the last one stays.
+    if [[ -s "$D/states" ]]; then
+      state="$(head -1 "$D/states")"
+      if [[ "$(wc -l <"$D/states")" -gt 1 ]]; then
+        tail -n +2 "$D/states" >"$D/states.next"
+        mv "$D/states.next" "$D/states"
+      fi
+    fi
+    printf '{"result":{"agent":{"agent_status":"%s"}}}\n' "$state"
     ;;
   "status --json")
     if [[ -n "${FAKE_STATUS:-}" ]]; then printf '%s\n' "$FAKE_STATUS"; else

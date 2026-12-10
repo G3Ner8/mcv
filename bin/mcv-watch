@@ -31,8 +31,9 @@
 #                                      than 12 lines, the first 4 and the last 8, with
 #                                      a line between saying how many are left out
 #   mcv<id> · RESUMED · ...             it left that dialog and is working again
-#   mcv<id> · STOPPED · ...             its turn ended with no report (see below), or a wait
-#                                      it announced has lasted past the limit: read its screen
+#   mcv<id> · STOPPED · ...             its turn ended with no report (see below), it left a
+#                                      dialog without going on (No or Esc in its pane), or a
+#                                      wait it announced has lasted past the limit: read its screen
 #   mcv<id> · DELIVER <qid> · <answer>  an answer or an order (o1, o2, ...) kept as
 #                                      pending, now that the worker has stopped:
 #                                      send it, then record it
@@ -50,10 +51,11 @@
 # MCV_WATCH_RAW=1 prints the same events tab-separated instead, for scripts
 # and tests: "<time> <project>/<id> <kind> <qid|-> <text>", where kind is a
 # log kind, "deliver", "gone", or "state" with blocked, working or done (a
-# stuck wait adds a fifth field, "wait").
+# stuck wait adds a fifth field, "wait"; a dialog left without going on,
+# "dialog").
 #
-# Not printed: changes to idle or unknown, and to working except from
-# blocked; note and waiting lines (the status table shows them); the
+# Not printed: changes to idle or unknown, except from blocked, and to
+# working except from blocked; note and waiting lines (the status table shows them); the
 # coordinator's own "answered", "amended" and "pending" lines; anything already in a
 # log when the watcher
 # starts, except questions that have no answered or pending line yet, which
@@ -140,6 +142,8 @@ emit() {
           label=STOPPED
           if [[ "$f5" == wait ]]; then
             text="it said it would wait, and is still stopped past the limit; read its screen"
+          elif [[ "$f5" == dialog ]]; then
+            text="it left the dialog without going on (No or Esc in its pane) and its turn ended with no report; read its screen"
           else
             text="its turn ended with no report; read its screen"
           fi ;;
@@ -448,12 +452,21 @@ poll() {
       fi
       owe=0
       # A new state, or the same state with a moved counter (a whole turn
-      # happened between two polls), counts as a transition.
-      if [[ ( "$status" == blocked || "$status" == "done" ) && ( "$status" != "$prev" || "$seq" != "$prev_seq" ) ]]; then
+      # happened between two polls), counts as a transition. Leaving a dialog
+      # for idle is one too: the user picked No there, or pressed Esc, and
+      # Claude ended the turn at its prompt (herdr reads that screen as idle,
+      # measured with herdr agent explain on a real run's screen).
+      local left_dialog=0
+      [[ "$prev" == blocked && ( "$status" == idle || "$status" == "done" ) ]] && left_dialog=1
+      if [[ ( "$status" == blocked || "$status" == "done" || $left_dialog == 1 ) && ( "$status" != "$prev" || "$seq" != "$prev_seq" ) ]]; then
         if (( delivered )); then
           :
-        elif [[ "$status" == "done" ]] && [[ "$lastkind" =~ ^(needs-decision|blocked|done|failed)$ ]]; then
+        elif [[ "$status" != blocked ]] && [[ "$lastkind" =~ ^(needs-decision|blocked|done|failed)$ ]]; then
           :
+        elif (( left_dialog )); then
+          # The coordinator was last told the worker waits at a dialog, so
+          # this stop is news even from a worker that owed nothing before.
+          emit "$(printf '%s\t%s\tstate\tdone\tdialog' "$now" "$task")"
         elif [[ "$status" == "done" ]] && settled "$log" "$task"; then
           # Nothing was asked of it since its last report: neither a stop
           # to read nor a wait to time.

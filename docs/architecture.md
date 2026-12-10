@@ -93,6 +93,13 @@ state); mcv keeps the bookkeeping (which task each worker has, its questions and
    a new order id (`o1`, ...), picked under the log's lock. Sending and recording were two
    commands until 0.2.10; in real runs they were joined with `;` in 13 of 34 calls, and one
    refused send left a question recorded as answered that could no longer be queued.
+   A worker writes its report a moment before its turn ends, while it still prints its closing
+   words, and the watcher prints the report at once. So `prompt` and `remove`, finding a worker
+   working within `MCV_SETTLE_WAIT` seconds (default 30) of its last report (not a note), ask
+   herdr again once a second until it stops or the window passes. Measured before 0.3.5, from
+   the workers' transcripts: 11 refusals (9 `remove`, 2 `prompt`) all came 0 to 7 seconds before
+   the turn ended, and every turn ended 2 to 12 seconds after its report; of 145 removes sent 15
+   seconds or more after a report, none was refused.
 5. **Remove** (`mcv-herdr.sh remove`), when the user agrees: refuse a dirty worktree, remove it
    through herdr (or git, if the workspace is already gone), copy the task's `meta`, `status.log`
    and `transcripts` to `<project>/history/<id>-<UTC time>/` (if that fails, the task state
@@ -202,6 +209,7 @@ mcv <id> · FAILED · <text>           (failed)
 mcv <id> · WAITING · ...             (state blocked) the worker stopped at a dialog
 mcv <id> · RESUMED · ...             (state working) it left that dialog: answered in its pane
 mcv <id> · STOPPED · ...             (state done) a turn ended with no report line since the last event,
+                                   (state done, dialog) it left a dialog for idle or done, not working,
                                    or (state done, wait) a wait it announced outlasted the limit
 mcv <id> · DELIVER <qid> · <answer>  (deliver) a pending answer or order, now that the worker has stopped
 mcv <id> · GONE · ...                (gone) the worker no longer runs Claude
@@ -211,7 +219,14 @@ mcv <id> · GONE · ...                (gone) the worker no longer runs Claude
 turn) while an answer is pending, or at once when the answer is recorded after it stopped; it
 replaces the `STOPPED` of that stop. `RESUMED` is the one change to working that is printed: from
 blocked. Without it a coordinator last told "blocked" kept asking the user to approve a dialog
-they had already answered in the pane (seen in the first real run). `STOPPED` is a turn end, not
+they had already answered in the pane (seen in the first real run). A dialog left for idle or
+done prints `STOPPED` marked as such, even for a worker that owed nothing before: the user picked
+No there or pressed Esc, and Claude ended the turn at its prompt. Until 0.3.5 that went unsaid: in
+a real run (2026-11-26) the user pressed No on a push dialog by mistake and the coordinator, last
+told the worker was waiting at it, heard nothing until the user asked. herdr read that worker's
+screen as `idle` (`herdr agent explain --file` on it), and its transcript has no Stop hook run
+after the interrupt, so neither herdr's working state nor a Stop hook would have said it.
+`STOPPED` is a turn end, not
 the end of the task. A worker that waits on a sub-agent or a build has to end its turn: Claude
 Code refuses a long foreground `sleep` and says to wait in the background (measured). It says so
 first with a `waiting` line; the stop that follows prints nothing, unless the worker is still

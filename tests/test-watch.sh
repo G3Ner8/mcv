@@ -517,6 +517,42 @@ agents "w:p9,working,5,acme-r"
 out="$(poll)"
 expect "done then working: nothing" '[[ -z "$out" ]]' "$out"
 
+# A dialog closed without going on: the user picked No (Claude interrupts the
+# turn and waits at its prompt) or pressed Esc. herdr then reports idle, not
+# working (measured on the screen of a real run: herdr agent explain gives
+# idle), and Claude runs no Stop hook. The coordinator, last told the worker
+# waits at a dialog, must hear that the dialog is gone and the turn is over.
+agents "w:p9,blocked,6,acme-r"
+poll >/dev/null
+agents "w:p9,idle,7,acme-r"
+out="$(poll)"
+expect "blocked then idle: one stop, marked as a dialog left" \
+  '[[ $(count "$out") -eq 1 && "$out" == *"acme/r"$'"'"'\t'"'"'"state"$'"'"'\t'"'"'"done"$'"'"'\t'"'"'"dialog" ]]' "$out"
+agents "w:p9,working,8,acme-r"
+poll >/dev/null
+agents "w:p9,blocked,9,acme-r"
+poll >/dev/null
+agents "w:p9,done,10,acme-r"
+out="$(poll)"
+expect "blocked then done: the same stop" \
+  '[[ $(count "$out") -eq 1 && "$out" == *"state"$'"'"'\t'"'"'"done"$'"'"'\t'"'"'"dialog" ]]' "$out"
+# A report written after the dialog already woke the coordinator.
+agents "w:p9,blocked,11,acme-r"
+poll >/dev/null
+say r "done" "pushed after all"
+agents "w:p9,idle,12,acme-r"
+out="$(poll)"
+expect "blocked, a report, then idle: only the report" \
+  '[[ $(count "$out") -eq 1 && "$out" == *$'"'"'\t'"'"'"done"$'"'"'\t'"'"'"-"$'"'"'\t'"'"'"pushed after all" ]]' "$out"
+# An answer kept for the worker goes out at that stop instead.
+agents "w:p9,blocked,13,acme-r"
+poll >/dev/null
+"$STATUS" --task acme/r pending - "push again" >/dev/null
+agents "w:p9,idle,14,acme-r"
+out="$(poll)"
+expect "blocked then idle with an order kept: the deliver alone" \
+  '[[ $(count "$out") -eq 1 && "$out" == *$'"'"'\t'"'"'"deliver"$'"'"'\t'"'"'"o1"* ]]' "$out"
+
 # The readable form, as the coordinator sees it.
 # A worker that ends its turn to wait on background work says so with
 # waiting. That stop is expected and wakes nobody, unless the worker is still
@@ -701,6 +737,12 @@ poll >/dev/null
 agents "w:p8,done,6,acme-v"
 out="$(poll)"
 expect "readable: a pending answer is DELIVER with its id" '[[ "$out" == "mcv v · DELIVER q1 · query string" ]]' "$out"
+agents "w:p8,blocked,7,acme-v"
+poll >/dev/null
+agents "w:p8,idle,8,acme-v"
+out="$(poll)"
+expect "readable: a dialog left without going on is STOPPED, saying so" \
+  '[[ "$out" == "mcv v · STOPPED · "*"dialog"*"read its screen" ]]' "$out"
 agents ""
 out="$(poll)"
 expect "readable: GONE" '[[ "$out" == "mcv v · GONE · "* ]]' "$out"
