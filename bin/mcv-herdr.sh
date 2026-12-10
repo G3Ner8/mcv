@@ -31,7 +31,11 @@
 #       refused, and so is a <repo-path> that is not the top folder of its
 #       checkout (a subfolder of it, or a plain folder inside another
 #       repository, such as a home folder kept in git); the error names the
-#       repository's top folder. The new branch has no upstream until the worker pushes it. One
+#       repository's top folder. Refused too while the project's watcher
+#       (mcv-watch) runs under another Claude session than this command's,
+#       since the worker would report to that session; when either Claude
+#       process cannot be told, spawn goes ahead (MCV_WATCH_OWNER, as for
+#       mcv-watch, names this one). The new branch has no upstream until the worker pushes it. One
 #       spawn runs at a time per repository; a second one waits for the
 #       first. herdr chooses the folder, under ~/.herdr/worktrees/, and labels
 #       its workspace "<id> · mcv <project>". Then start
@@ -752,6 +756,43 @@ newer_note() {
     || printf 'mcv %s is installed, but this session still runs %s and its skill. Tell the user: quit Claude Code and start it again to use %s (/clear does not switch).' "$best" "$own" "$best"
 }
 
+# The Claude process this command runs under: the nearest ancestor whose
+# command is `claude`, found as mcv-watch finds the one a watcher runs under.
+# Nothing when there is none. MCV_WATCH_OWNER, even empty, replaces the
+# search; the tests use it.
+claude_ancestor() {
+  local p=$$ c i=0
+  while (( i < 8 )); do
+    i=$((i + 1))
+    p="$(ps -o ppid= -p "$p" 2>/dev/null | tr -d ' ')"
+    [[ "$p" =~ ^[0-9]+$ ]] && (( p > 1 )) || return 0
+    c="$(ps -o command= -p "$p" 2>/dev/null || true)"
+    c="${c%% *}"
+    if [[ "${c##*/}" == claude ]]; then
+      printf '%s' "$p"
+      return 0
+    fi
+  done
+}
+
+# One watcher serves a project and reports every task of it, so a worker
+# spawned while another Claude session's watcher runs would report to that
+# session. Seen in a real run (carsol, 2026-12-08): this session's own
+# watcher was refused by the lock, and its worker's DONE reached it 11
+# minutes late. Prints "<watcher pid> <its Claude pid>" when the project's
+# watcher is alive and runs under another Claude process than this command;
+# when either side cannot be told, it says nothing and spawn goes ahead.
+other_coordinator() { # <project>
+  local lock="$MCV_HOME/$1/watch.lock" pid owner mine
+  pid="$(cat "$lock/pid" 2>/dev/null || true)"
+  [[ "$pid" =~ ^[0-9]+$ ]] && ps -p "$pid" -o command= 2>/dev/null | grep -q mcv-watch || return 0
+  owner="$(cat "$lock/owner" 2>/dev/null || true)"
+  [[ "$owner" =~ ^[0-9]+$ ]] || return 0
+  mine="${MCV_WATCH_OWNER-$(claude_ancestor)}"
+  [[ "$mine" =~ ^[0-9]+$ && "$mine" != "$owner" ]] || return 0
+  printf '%s %s' "$pid" "$owner"
+}
+
 cmd_spawn() {
   need_herdr_pane
   [[ $# -ge 4 ]] || die "usage: spawn <project> <id> <repo-path> <new-branch> [--base <ref> | --existing] [--context <folder>] [-- <claude-args>...]"
@@ -821,6 +862,11 @@ cmd_spawn() {
   # locales (é and É would pass as different names), so names stay ASCII.
   ! printf '%s' "$branch" | LC_ALL=C grep -q '[^ -~]' \
     || die "'$branch': use ASCII letters, digits and - _ . / in branch names"
+
+  local other
+  other="$(other_coordinator "$project")"
+  [[ -z "$other" ]] \
+    || die "another Claude session (pid ${other#* }) coordinates project $project: its watcher (pid ${other%% *}) runs, and a worker spawned here would report to it; work from that session, or if nobody uses it any more, stop that watcher (kill ${other%% *}) and spawn again"
 
   # From here on, every exit (a signal included) runs the cleanup.
   trap spawn_cleanup EXIT

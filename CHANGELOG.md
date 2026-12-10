@@ -4,6 +4,38 @@ All notable changes to mcv are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and mcv uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.6] - 2026-12-10
+
+The watcher findings of the same log review, each checked against the coordinators'
+transcripts.
+
+### Fixed
+
+- A watcher ran on with nothing to watch. After its session's last worker was removed it kept
+  the project's lock until the Monitor ended it at 30 minutes. In a real run (carsol,
+  8 December) it held the lock 22 minutes after the last `remove`; another session's watcher
+  was refused meanwhile, and that session's worker's `DONE` reached it 11 minutes late, only
+  because the user asked. A watcher that has seen a task now stops, exit 0, once the project
+  has none left, and says to start one again before the next `spawn`.
+- Two sessions could coordinate one project. One watcher reports every worker of a project, so
+  a worker spawned from a second session sends its events to the first. `spawn` now refuses
+  while the project's watcher runs under another Claude session, saying which; when mcv cannot
+  tell the sessions apart, it goes ahead as before.
+
+### Changed
+
+- A watcher started before the first `spawn` says on stderr that it keeps running and reports a
+  worker once one is spawned. The old words ("its events start once a worker is spawned") came
+  back in the Monitor's expiry notice, and a coordinator took the watcher for broken: in that
+  run the worker had only written a note, which wakes nobody, and the first event came after the
+  expiry (replayed with the fake herdr: such a watcher reports a later spawn's `DONE`).
+
+### Looked at, not changed
+
+- A second `mcv-watch --resume` from the same session replaced the running one without a word
+  (seen twice). That is the takeover 0.2.7 added for `/clear`; no event was lost. The skill
+  already says not to start one before the last one's notice.
+
 ## [0.3.5] - 2026-12-10
 
 From the logs of 151 real tasks on three projects, 20 November to 9 December, checked against
