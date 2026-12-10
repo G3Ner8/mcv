@@ -50,6 +50,10 @@ in it.
   folder that sits inside another repository (a home folder kept in a dotfiles repository, say),
   which would otherwise give the worker a worktree of that whole repository. The error names
   the top folder git found. A bare repository is refused too.
+- **One coordinator per project.** While another Claude session's watcher runs for the project,
+  `spawn` refuses, since that watcher reports every worker of the project and the new worker's
+  questions would go to that session. Work from that session, or stop its watcher if nobody uses
+  it any more. When mcv cannot tell which session a watcher belongs to, it does not refuse.
 
 - **The branch name** must not exist yet, locally, on a remote or as a tag. `main`, `master`,
   `develop` and a remote's own name (`origin`) are always refused, and so is a name one folder
@@ -172,7 +176,8 @@ Both sit next to `mcv-herdr.sh`. Run either with no arguments for its usage.
 
 - `mcv-watch <project>` prints each question and stop as it happens, which is what the
   coordinator sees. `--resume` goes on where the last one stopped, without showing anything
-  twice.
+  twice. Started before the first `spawn`, it waits for a worker; once the project's last worker
+  is removed, it stops by itself, so the next `spawn` starts a new one.
 - A worker reports with `mcv-status`, and you can read what it wrote in the task's `status.log`.
   A question and a result come in parts, each after ` ¶ `:
   `needs-decision "<question>" --why "<background>" --option "<label>" "<what follows>" ...

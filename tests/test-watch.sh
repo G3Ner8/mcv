@@ -705,6 +705,36 @@ runw "$root/r4.out"
 expect "a fresh watcher shows the open question again" 'grep -q "open question?" "$root/r4.out"' "$(cat "$root/r4.out")"
 out="$("$W" acme --bogus 2>&1)"; rc=$?
 expect "an unknown option is refused" '[[ $rc -eq 2 ]]' "rc=$rc"
+
+# A watcher whose project has no task left stops by itself and lets go of
+# the lock. Left running, it held the lock up to 30 minutes after the last
+# remove: in a real run (carsol, 2026-12-08) a second session's watcher was
+# refused for that, and its worker's DONE reached it 11 minutes late. One
+# started before the first spawn has seen no task yet, and keeps waiting.
+rm -rf "$MCV_HOME/acme/tasks"
+MCV_WATCH_INTERVAL=0.2 env -u MCV_WATCH_STATE "$W" acme >/dev/null 2>"$root/e1.err" &
+we=$!
+sleep 1.5
+expect "a watcher with no task yet keeps running" 'kill -0 "$we" 2>/dev/null' "$(cat "$root/e1.err")"
+expect "and says it waits for one, not that something is wrong" \
+  'grep -q "keeps running" "$root/e1.err"' "$(cat "$root/e1.err")"
+task e w:p30
+agents "w:p30,working,1,acme-e"
+sleep 1
+expect "it takes the task spawned after it" 'kill -0 "$we" 2>/dev/null'
+rm -rf "$MCV_HOME/acme/tasks/e"
+i=0
+while (( i < 25 )) && kill -0 "$we" 2>/dev/null; do sleep 0.2; i=$((i + 1)); done
+if kill -0 "$we" 2>/dev/null; then
+  # Still running: stopped here, and counted as a failure below.
+  kill -TERM "$we"; wait "$we" 2>/dev/null; rc=99
+else
+  wait "$we"; rc=$?
+fi
+expect "once the last task is removed it stops, exit 0" '[[ $rc -eq 0 ]]' "rc=$rc"
+expect "it says why, and to start one again before the next spawn" \
+  'grep -q "no worker left" "$root/e1.err"' "$(cat "$root/e1.err")"
+expect "and its lock is released" '[[ ! -e "$MCV_HOME/acme/watch.lock" ]]'
 export MCV_WATCH_STATE="$root/state3"
 
 unset MCV_WATCH_RAW

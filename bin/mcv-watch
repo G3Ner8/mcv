@@ -78,7 +78,9 @@
 # ends it too.
 #
 # A project with no tasks folder yet (nothing spawned, or a misspelt name)
-# is said once on stderr; the watcher keeps running.
+# is said once on stderr; the watcher keeps running. Once it has seen a
+# task and the project has none left (the last worker removed), it says so
+# on stderr and exits 0, releasing the lock; not with --once.
 #
 # While herdr fails, log lines are still printed and worker states wait; one
 # warning goes to stderr per outage. A task whose meta cannot be read is
@@ -283,7 +285,7 @@ poll() {
   [[ -e "$dir/.started" ]] || first=1
   # A misspelt project name would otherwise watch nothing in silence.
   if (( first )) && [[ ! -d "$tasks" ]]; then
-    printf 'mcv-watch: no tasks for project %s yet (%s); its events start once a worker is spawned\n' \
+    printf 'mcv-watch: no tasks for project %s yet (%s); this watcher keeps running and reports a worker once one is spawned\n' \
       "$project" "$tasks" >&2
   fi
   # The status logs do not need herdr, so their lines are still passed on
@@ -308,8 +310,10 @@ poll() {
   nowsec="${MCV_WATCH_NOW:-$(date +%s)}"
 
   local meta
+  TASKS=0
   for meta in "$tasks"/*/meta; do
     [[ -f "$meta" ]] || continue
+    TASKS=$((TASKS + 1))
     local tdir="${meta%/meta}" id task pane log sf
     id="${tdir##*/}"
     task="$project/$id"
@@ -617,8 +621,22 @@ state="${MCV_WATCH_STATE:-$MCV_HOME/$project/watch-state}"
 trap 'exit 0' INT TERM
 trap 'rm -rf "$lock"' EXIT
 mkdir -p "$state"
+# A watcher stops once the project's last task is gone, so it does not hold
+# the lock with nothing to watch: in a real run (carsol, 2026-12-08) one
+# held it for 22 minutes after its session's last remove, another session's
+# watcher was refused meanwhile, and that session's DONE came 11 minutes
+# late. One that has seen no task yet was started before the first spawn,
+# and waits for it.
+seen=0
 while true; do
   poll "$state"
+  if (( TASKS > 0 )); then
+    seen=1
+  elif (( seen )); then
+    printf 'mcv-watch: no worker left in project %s; this watcher stops. Start one again just before the next spawn.\n' \
+      "$project" >&2
+    exit 0
+  fi
   # Sleep in the background and wait for it: bash runs a trap only between
   # commands, so a foreground sleep held a stop signal for up to INTERVAL.
   sleep "$INTERVAL" &

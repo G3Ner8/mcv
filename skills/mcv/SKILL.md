@@ -4,7 +4,7 @@ description: Coordinate several Claude Code sessions on one project from this on
 license: MIT
 user-invocable: true
 metadata:
-  version: "0.3.5"
+  version: "0.3.6"
   type: action
   status: experimental
   stack: any (needs herdr >= 0.9.5 with its Claude integration current, jq, git; this session must run inside a herdr pane)
@@ -138,8 +138,11 @@ there; where the config is missing (3), build it with the user first.
    just before your next `spawn` or `prompt` (measured: restarting it for an open question while
    the user was away gave only empty expiries, each a turn). Restart it without a word to the user
    and without a journal line; say something only if it will not start. Use plain
-   `BIN/mcv-watch <project>` only for the first watcher of this session. A watcher runs from the
-   moment the Monitor tool starts it until you get its expiry or failure notice; never start
+   `BIN/mcv-watch <project>` only for the first watcher of this session. Started before the first
+   `spawn`, it says on stderr that there are no tasks yet: that is a watcher waiting, not a fault.
+   Once the project's last worker is removed it stops by itself, saying so: start one again just
+   before the next `spawn`. A watcher runs from the
+   moment the Monitor tool starts it until you get its expiry, stop or failure notice; never start
    another before that notice, not even just before a `spawn` or `prompt` (measured: one started
    24 minutes into the last one's 30 was refused by the lock). A watcher left running by a
    conversation before `/clear` is replaced by yours without a word; a notice that a watcher you
@@ -155,7 +158,7 @@ versions `doctor` printed and the number of tasks under `$MCV_HOME/<project>/tas
 **`mcv`** <mcv> · <project> · herdr <herdr> · <n> workers
 ```
 
-For example **`mcv`** `0.3.5 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
+For example **`mcv`** `0.3.6 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
 span as written here. Never write a version from memory or
 from this file; if `mcv` is `unknown`, show it as it is. The status table's header carries the
 same version.
@@ -220,7 +223,10 @@ there, in one line, but the user chooses.
    main checkout, say), tell the user its reason; never work around it with a new branch. Claude's own flags go after `--`; `spawn` refuses `--add-dir` and `--settings`
    there (either form), and `--base`/`--context` too. It
    prints the task, worktree, branch, base, context and how many files it copied from
-   `.worktreeinclude`. If it fails, tell the user its one-line reason. If Claude failed to start,
+   `.worktreeinclude`. If it fails, tell the user its one-line reason. If it says another Claude
+   session coordinates the project, that session's watcher would get this worker's events: tell
+   the user, and let them choose to work from that session or stop its watcher; never stop it
+   yourself. If Claude failed to start,
    the reason ends with the last lines of the worker's pane ("its pane shows: ..."); `BIN/mcv-herdr.sh
    read <project>/<id>` shows more. Describe it. Usually it is Claude's folder trust dialog, whose
    default answer is "No, exit": ask the user to pick "Yes" in the worker's herdr pane, then go on
@@ -466,7 +472,7 @@ cart-fix's screen`. Never leave the description to show the helper's full path.
 **Where things stand.** One header line, then a table:
 
 ```
-mcv 0.3.5 · shop · 2 workers
+mcv 0.3.6 · shop · 2 workers
 
   worker       repo  branch              state      since  you
   cart-fix     web   fix/cart-total      QUESTION   3m     answer #1

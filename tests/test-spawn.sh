@@ -354,5 +354,27 @@ out="$("$H" remove acme/e1 2>&1)"; rc=$?
 expect "remove keeps the branch of an --existing worker" \
   '[[ $rc -eq 0 && "$(jq -r .branch_kept <<<"$out")" == feat/mr ]]' "rc=$rc $out"
 
+# One watcher serves a project, and it reports every task of it. While
+# another Claude session's watcher runs, a worker spawned here would report
+# to that session: in a real run (carsol, 2026-12-08) this session's
+# watcher was refused, and its worker's DONE came 11 minutes late. spawn
+# refuses then. MCV_WATCH_OWNER stands for the Claude process each side
+# runs under; when either cannot be told, spawn goes ahead as before.
+MCV_WATCH_OWNER=4242 MCV_WATCH_INTERVAL=30 "$(dirname "$H")/mcv-watch" acme >/dev/null 2>&1 &
+wo=$!
+i=0
+while (( i < 25 )) && [[ "$(cat "$MCV_HOME/acme/watch.lock/pid" 2>/dev/null)" != "$wo" ]]; do sleep 0.2; i=$((i + 1)); done
+out="$(MCV_WATCH_OWNER=5151 spawn o1 "$repo" fix/o1 2>&1)"; rc=$?
+expect "spawn refuses while another session's watcher runs for the project" \
+  '[[ $rc -eq 1 && "$out" == *"another Claude session"*"$wo"* && ! -e "$MCV_HOME/acme/tasks/o1/meta" ]]' "rc=$rc $out"
+expect "and creates no branch" '! git -C "$repo" show-ref --verify --quiet refs/heads/fix/o1'
+out="$(MCV_WATCH_OWNER=4242 spawn o2 "$repo" fix/o2 2>&1)"; rc=$?
+expect "spawn goes ahead under the session that runs the watcher" '[[ $rc -eq 0 ]]' "rc=$rc $out"
+out="$(MCV_WATCH_OWNER='' spawn o3 "$repo" fix/o3 2>&1)"; rc=$?
+expect "and when this session's Claude cannot be told" '[[ $rc -eq 0 ]]' "rc=$rc $out"
+kill -TERM "$wo" 2>/dev/null; wait "$wo" 2>/dev/null
+"$H" remove acme/o2 >/dev/null 2>&1
+"$H" remove acme/o3 >/dev/null 2>&1
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]

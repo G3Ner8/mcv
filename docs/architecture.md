@@ -40,8 +40,13 @@ state); mcv keeps the bookkeeping (which task each worker has, its questions and
 1. **Dispatch.** The coordinator picks the repo, task id and branch, writes the task text (facts the
    worker cannot find itself), and waits for the user's yes.
 2. **Spawn** (`mcv-herdr.sh spawn`), in this order:
-   1. Validate names; claim the worker name (`$MCV_HOME/.claims/<name>`), so no second spawn of it
-      or of a name that joins the same can run; clear a task folder that has no meta.
+   1. Validate names. Refuse while the project's watcher runs under another Claude process than
+      this spawn (the lock's `owner`, against this command's nearest `claude` ancestor): that
+      watcher reports every task of the project, so the new worker's events would go to the other
+      session. Seen in a real run (carsol, 2026-12-08): the second session's watcher was refused
+      by the lock and its worker's `DONE` reached it 11 minutes late. When either owner cannot be
+      told, nothing is refused. Claim the worker name (`$MCV_HOME/.claims/<name>`), so no second
+      spawn of it or of a name that joins the same can run; clear a task folder that has no meta.
    2. Refuse a repository path that is not the top folder of its checkout (git answers for any
       folder inside one, so a plain folder under a home kept in git would otherwise resolve to
       the whole home), and a bare repository.
@@ -191,9 +196,13 @@ watcher clears it and starts afresh. The coordinator resumes at once while a wor
 (working, at a dialog, or in a wait it announced; a question waiting for the user is not busy), and
 otherwise just before its next `spawn` or `prompt` (measured on herdr 0.9.5: it did so, and the
 only event was the new `DONE`), so an idle project costs no wake-ups. It starts one only after
-the last one's expiry or failure notice; the lock refuses a second watcher for the same project
+the last one's expiry, stop or failure notice; the lock refuses a second watcher for the same project
 (measured: one started 24 minutes into the last one's 30 exited at once, with no duplicate events).
 The pane identifies the worker: a task removed and spawned again gets a new pane and a fresh start.
+A watcher that has seen a task stops, exit 0, once the project has none left, and releases the
+lock; one that has seen none yet was started before the first spawn and keeps waiting. Until
+0.3.6 it ran on to the Monitor's 30 minutes: in a real run it held the lock 22 minutes after its
+session's last `remove`, while another session's watcher was refused.
 
 ## Watcher events
 
