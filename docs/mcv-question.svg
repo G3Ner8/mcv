@@ -65,7 +65,7 @@
 
   <rect class="box" x="808" y="160" width="152" height="84" rx="10"/>
   <text class="display" x="884" y="198" font-size="15" text-anchor="middle">You</text>
-  <text class="muted" x="884" y="219" font-size="11.5" text-anchor="middle">answer in plain words</text>
+  <text class="muted" x="884" y="219" font-size="11.5" text-anchor="middle">pick or type an answer</text>
 
   <line class="back" x1="192" y1="190" x2="230" y2="190" marker-end="url(#head-back)"/>
   <line class="back" x1="384" y1="190" x2="422" y2="190" marker-end="url(#head-back)"/>

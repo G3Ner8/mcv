@@ -104,4 +104,6 @@ release, and CI refuses one that does not raise the version. To release:
 2. Add a section for it in `CHANGELOG.md`, with the date.
 3. Merge, then tag the merge commit `vX.Y.Z` and push the tag.
 
-Users then get it with `/plugin marketplace update mcv` and `/reload-plugins`.
+Users then get it with `/plugin marketplace update mcv`, then by quitting Claude Code and starting
+it again: a running session keeps the version it started with, through `/clear` too (see the
+README).

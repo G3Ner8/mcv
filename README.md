@@ -103,7 +103,7 @@ add a CSV export of loyalty points to api"). The coordinator never picks work fo
 with `/mcv` alone, it asks what to do. Before starting anything, it shows each worker it plans,
 with its task id, repo and branch, and waits for your yes, in a message of its own; agreeing to
 the config does not start a worker. Questions arrive labelled by task, for example
-`cart-fix #1`; answer in plain words. The coordinator never answers a worker's question or
+`cart-fix #1`; pick an answer in Claude Code's question dialog, or type it in plain words. The coordinator never answers a worker's question or
 approves a worker's dialog for you.
 
 Each session opens with one line naming the version it runs, for example
@@ -159,15 +159,21 @@ stands out in a busy session:
 >
 > type e.g. `cart-fix #1 a` · `loyalty-csv #1 yes`
 
+Right after this message, in the same turn, Claude Code's question dialog opens with one question
+for each number under `▶`, headed `cart-fix #1` and `loyalty-csv #1`. The first offers `a per
+drink ★` and `b once per order`, the second `yes` and `no`, and each has Claude Code's own
+"Other" for an answer in your words. You pick instead of typing the reply.
+
 Every card reads the same way: a symbol for what happened (`✓` done, **?** a question, `◷` a
 dialog waiting in the worker's pane, `✗` failed), the task and where it works, then the question
 alone in bold or the result in one line, and what waits for you numbered under it. `▶` comes last
 and reads like an exam paper: a number for each thing to answer, letters for the choices under
 it, each letter with a few words saying what it is and `★` on the worker's pick, then a reply
 you can type as it is. One reply can answer several numbers of a worker; it goes to the worker
-as one message. When two or more workers wait, a short table on top lists them. After the
-message, Claude Code's question dialog asks for the same numbers, so you can pick instead of
-typing; a message you were typing stays and comes back when the dialog closes.
+as one message. When two or more workers wait, a short table on top lists them. The dialog asks
+for the same numbers as `▶`, so the card stays to read and typing a reply still works; a message
+you were typing stays and comes back when the dialog closes. A question with more than four
+options, or one only you can word, is answered by typing.
 
 ![The path of a question: the worker writes it to a status log, a watcher sees the new line and wakes the coordinator, which asks you; your answer goes back through the coordinator to the worker](docs/mcv-question.svg)
 
