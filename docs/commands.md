@@ -192,6 +192,8 @@ Both sit next to `mcv-herdr.sh`. Run either with no arguments for its usage.
   "<text>"`. The options are lettered `a` to `f` in the order given: two or more, or none. Each
   `--needs` is one thing the user must decide or do (at most six in one `done`). It takes the
   task's next question id (`needs q2: ...`), so questions and these share one row of numbers
-  and are answered the same way; `--left` is only for what needs nothing from the user.
+  and are answered the same way; `--left` is only for what needs nothing from the user. `done`
+  prints those ids, one a line, as `needs-decision` prints its own: a need still open keeps its
+  id, and the worker does not ask it again in a later `done`.
 - `mcv-status --task <project>/<id> answered q<n> "<why>"` closes a question when nothing is sent
   (you answered in the worker's pane), and `amended` records a correction sent after an answer.

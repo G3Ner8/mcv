@@ -85,10 +85,15 @@ state); mcv keeps the bookkeeping (which task each worker has, its questions and
    folder and adds the session's transcript path (from the hook's input) to `transcripts`;
    `prompt` refuses a worker without `rules-loaded`, whose Claude did not load the plugin. The
    worker reports through `mcv-status`; a `needs-decision` prints a question id and the worker
-   ends its turn. Its PreToolUse hook on Bash refuses a git command that reaches past its branch
+   ends its turn, and a `done` prints the ids its `--needs` got. A need still open keeps its id:
+   the worker's rules say not to ask it again in a later `done` (it did in 28 real tasks' worth
+   of reports before the ids were printed and the rule written; in trials the rule took re-asks
+   from 9 of 9 to 0 of 14). Its PreToolUse hook on Bash refuses a git command that reaches past its branch
    (Git guard, below).
 4. **Watch.** `mcv-watch` prints the event; the coordinator relays the question to the user as
-   `<id> #<n>`, reads the worker's screen, and sends the answer with
+   `<id> #<n>`, asks for it in Claude Code's question dialog as well (the user picks instead of
+   typing; an event that comes while the dialog is open waits for it, and a message the user was
+   typing comes back when it closes, measured 2026-12-11), reads the worker's screen, and sends the answer with
    `prompt --no-wait --answers q<n>`. `prompt` records what became of it, through `mcv-status`:
    `answered` once the text is sent, `pending` when the worker is busy, and the watcher prints a
    pending answer back as `DELIVER` when the worker stops. One text may answer several ids

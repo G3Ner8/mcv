@@ -13,7 +13,8 @@
 #                                      the task is finished: each thing the user must
 #                                      decide or do (at most six in one done, each given
 #                                      the task's next question id), what was verified,
-#                                      and what is not done
+#                                      and what is not done; prints the ids its needs
+#                                      got, one a line
 # The parts go into the event's text after the question or the result, each
 # after " ¶ ": "why: ...", "a: <label> => <what follows>", "recommends: a",
 # "needs q2: ...", "checked: ...", "left: ...". A ¶ in the worker's own words
@@ -371,6 +372,7 @@ Rules:
 - One decision per needs-decision. Two things to decide are two calls, so the user can answer each by its id.
 - The user reads your question as a card, each part in its own place, so write the parts short and apart. The question is one short sentence that can be answered without reading anything else. --why holds what the user must know to choose, in two sentences at most; leave it out when the question says enough. Each --option is a label of a few words, then what follows from choosing it; options are lettered a, b, c in the order you give them, and --recommend names the letter you would pick. Leave the options out only when there is nothing to choose from.
 - done is read the same way: the result in one sentence; --needs for each thing the user must decide or do (look at a page, choose whether to file an issue, settle a risk you found), one --needs each, at most six, each a short sentence; --checked for what you verified, in one sentence; --left for what is not done and needs nothing from the user. Something the user must act on goes in --needs, never in --left, where it would be read as a loose end. Leave out a part that has nothing to say.
+- done prints the ids its --needs got (q1, q2, ...). Each stays open under its id until the user answers it, and the coordinator shows the user every open one again with each later report. So in a later done, give --needs only for what is new since then; one still unanswered from an earlier report is not repeated, or it reaches the user twice under two ids. If what it refers to has changed (a redone page, a new commit draft), say so in the result, naming its id; the answer to that id covers the new one. This narrows nothing in a first report: everything the user must do still goes in --needs.
 - Each time you end a turn to wait for background work (a sub-agent, a build, a Monitor), run waiting first. A turn that ends with no report reads as a stop, and the coordinator then reads your screen.
 - A note only goes to the coordinator's status table and wakes nobody. Send one at a milestone, not at every step.
 - Work only in this worktree, your current directory. Never touch the repository's main checkout.$context_rule
@@ -727,6 +729,9 @@ case "${1:-}" in
       # taken the next number.
       text="$(NEEDS_BASE="$n" with_parts "$@")" || exit 2
       append "$log" "done" - "$text"
+      # The ids go back to the worker, as a question's does, so a later
+      # report can refer to an open need instead of asking it again.
+      printf '%s' "$text" | grep -o ' ¶ needs q[0-9]*:' | sed -e 's/^ ¶ needs //' -e 's/:$//' || true
     else
       append "$log" "$1" - "$text"
     fi

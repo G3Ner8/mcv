@@ -159,6 +159,8 @@ expect "contract asks for waiting before a turn ends on background work" \
   '[[ "$ctx" == *"\"$S\" waiting"* && "$ctx" == *"end a turn to wait for background work"*"run waiting first"* ]]'
 expect "contract no longer asks for a note before such a turn end" \
   '[[ "$ctx" != *"note saying what you are waiting for"* ]]'
+expect "contract keeps an unanswered need under its id instead of asking it again" \
+  '[[ "$ctx" == *"done prints the ids its --needs got"* && "$ctx" == *"still unanswered from an earlier report is not repeated"* && "$ctx" == *"everything the user must do still goes in --needs"* ]]'
 expect "contract says notes wake nobody and should be rare" \
   '[[ "$ctx" == *"note"*"wakes nobody"* ]]'
 expect "contract keeps AskUserQuestion off even when the user types directly" \
@@ -419,11 +421,16 @@ out="$(MCV_TASK=shop/t6 "$S" "done" "Opened merge request web!12" --needs "look 
   --needs "open an issue for the old Add Employee bug?" --checked "tests pass" --left "pipeline still running" 2>&1)"; rc=$?
 got="$(text6)"
 expect "done numbers each --needs after the task's questions, before what was checked" \
-  '[[ $rc -eq 0 && -z "$out" && "$got" == "Opened merge request web!12 ¶ needs q2: look at the before and after page ¶ needs q3: open an issue for the old Add Employee bug? ¶ checked: tests pass ¶ left: pipeline still running" ]]' "rc=$rc $out / $got"
+  '[[ $rc -eq 0 && "$got" == "Opened merge request web!12 ¶ needs q2: look at the before and after page ¶ needs q3: open an issue for the old Add Employee bug? ¶ checked: tests pass ¶ left: pipeline still running" ]]' "rc=$rc $out / $got"
+# The worker is told the ids its needs got, as a question's id is printed. It
+# could not refer to them otherwise, and re-asked an open need under a new id
+# in a later done (28 times in 17 real tasks; one worker, told "q1 is still
+# open", answered that it had asked no q1).
+expect "done prints the ids its --needs got, one a line" '[[ "$out" == $'"'"'q2\nq3'"'"' ]]' "$out"
 q="$(MCV_TASK=shop/t6 "$S" needs-decision "Oat or soy?")"
 expect "the next question takes the number after them" '[[ "$q" == q4 ]]' "$q"
-MCV_TASK=shop/t6 "$S" "done" "Footer fixed too" --needs "say when the page can go" >/dev/null 2>&1
-expect "a second done goes on counting" '[[ "$(text6)" == "Footer fixed too ¶ needs q5: say when the page can go" ]]' "$(text6)"
+out="$(MCV_TASK=shop/t6 "$S" "done" "Footer fixed too" --needs "say when the page can go" 2>&1)"
+expect "a second done goes on counting" '[[ "$(text6)" == "Footer fixed too ¶ needs q5: say when the page can go" && "$out" == q5 ]]' "$(text6) / $out"
 env -u MCV_TASK "$S" --task shop/t6 open q3 >/dev/null 2>&1; rc=$?
 expect "a thing the user must do can take an answer" '[[ $rc -eq 0 ]]' "rc=$rc"
 out="$(env -u MCV_TASK "$S" --task shop/t6 answered q3 "no issue" 2>&1)"; rc=$?
