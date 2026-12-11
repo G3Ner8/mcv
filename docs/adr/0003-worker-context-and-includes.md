@@ -40,5 +40,5 @@ Give the worktree what it lacks, keeping one worktree per worker:
 - Several workers can work in one repository at once, and the user's checkout is never touched.
 - Checked with real workers: the project folder's notes and skills arrive, copied files arrive, an
   edit in the context folder is refused. A shell command could still write there.
-- `context` is one value per project config today; a config spanning several projects needs it per
-  repository ([ADR 0005](0005-hub-coordinator.md)).
+- `context` was one value per project config at first; a repository entry can now carry its own
+  ([ADR 0005](0005-hub-coordinator.md)).

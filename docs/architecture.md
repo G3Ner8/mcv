@@ -30,7 +30,7 @@ relies on. Why it is built this way is in the decision records, [docs/adr/](adr/
 | `bin/mcv-herdr.sh` | Every herdr call: `doctor`, `spawn`, `prompt`, `read`, `agents`, `remove`. Owns task state; journals each spawn, prompt and remove. | herdr, git |
 | `bin/mcv-status` | A worker's reports, the coordinator's answers and journal notes, the text the hooks give a worker, and the git guard. | the status log, the journal |
 | `bin/mcv-watch` | One event stream for the Monitor tool: new log lines and worker state changes worth a coordinator turn. | status logs; `mcv-herdr.sh agents` |
-| `hooks/hooks.json` | SessionStart gives a worker its rules; PreToolUse refuses AskUserQuestion, and on Bash refuses git commands past the worker's branch. Opt-in. | `mcv-status` |
+| `hooks/hooks.json` | SessionStart gives a worker its rules; PreToolUse refuses a worker's AskUserQuestion (the coordinator uses it to ask the user), and on Bash refuses git commands past the worker's branch. Opt-in. | `mcv-status` |
 
 herdr does the process work (worktrees, panes, starting Claude, delivering prompts, reporting
 state); mcv keeps the bookkeeping (which task each worker has, its questions and answers).
