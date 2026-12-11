@@ -4,6 +4,25 @@ All notable changes to mcv are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and mcv uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.8] - 2026-12-11
+
+### Fixed
+
+- Workers asked the same thing again under a new number. A worker that got a follow-up order
+  before its questions were answered listed them again in its next report, and `mcv-status`
+  gave each a new id, so the user saw one thing as `#1`, `#5` and `#9` (28 times in 17 tasks,
+  in all three projects using mcv). The worker had never been told those ids: `done` printed
+  nothing. `done` now prints the ids its needs got, and the worker's rules say a need still
+  unanswered keeps its id and is not asked again. In trials with real worker sessions, re-asks
+  went from 9 of 9 to 0 of 14.
+
+### Changed
+
+- The coordinator asks for what waits in Claude Code's question dialog, after the relay message,
+  so the user picks instead of typing `cart-fix #1 ok #2 yes`; typing still works. Measured
+  first: an event that comes while the dialog is open waits for it and is not lost, and a
+  message the user was typing comes back when the dialog closes.
+
 ## [0.3.7] - 2026-12-11
 
 ### Fixed

@@ -4,7 +4,7 @@ description: Coordinate several Claude Code sessions on one project from this on
 license: MIT
 user-invocable: true
 metadata:
-  version: "0.3.7"
+  version: "0.3.8"
   type: action
   status: experimental
   stack: any (needs herdr >= 0.9.5 with its Claude integration current, jq, git; this session must run inside a herdr pane)
@@ -158,7 +158,7 @@ versions `doctor` printed and the number of tasks under `$MCV_HOME/<project>/tas
 **`mcv`** <mcv> · <project> · herdr <herdr> · <n> workers
 ```
 
-For example **`mcv`** `0.3.7 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
+For example **`mcv`** `0.3.8 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
 span as written here. Never write a version from memory or
 from this file; if `mcv` is `unknown`, show it as it is. The status table's header carries the
 same version.
@@ -476,7 +476,7 @@ cart-fix's screen`. Never leave the description to show the helper's full path.
 **Where things stand.** One header line, then a table:
 
 ```
-mcv 0.3.7 · shop · 2 workers
+mcv 0.3.8 · shop · 2 workers
 
   worker       repo  branch              state      since  you
   cart-fix     web   fix/cart-total      QUESTION   3m     answer #1
@@ -485,6 +485,41 @@ mcv 0.3.7 · shop · 2 workers
 
 In herdr's sidebar a worker sits under its repo's workspace, labelled `<id> · mcv <project>`. If
 the user cannot find one, name that repo.
+
+### Asking in a dialog
+
+Every relay that leaves something waiting for the user ends with the AskUserQuestion dialog for
+those things, in the same turn, after the message: the user picks instead of typing `cart-fix
+#1 ok #2 yes`. The message and its `▶` line stay as they are, so the cards are there to read and
+typing still works. Each thing that waits is one question of the dialog:
+
+- **header**: its number with as much of the task id as fits in 12 characters (`cart-fix #1`,
+  `lot11-75 #2`).
+- **question**: the question line, or the `needs` item, whole and in the user's language, as on
+  the card.
+- **options**: a question's options in the worker's order, each label its letter and the words
+  of the card (`a per drink`), `★` after the recommended one; its description is what follows.
+  A thing with no choices gets the reply words its card offers (`ok` · `not yet`, `yes` · `no`,
+  `commit` · `not yet`). Every part of the dialog is in the user's language; the ids and the
+  letters stay as written.
+- At most four questions in one dialog, and two to four options in one question: with more
+  waiting, open the next dialog once the first is answered, in the order of the table. A question
+  with more than four options, or with none to offer (an answer only the user can write), stays
+  out of the dialog; its `▶` line is how it is answered.
+
+Each pick is the user's answer to that id: send it as "Sending an answer" says, the option's words
+with its letter. Text the user typed under "Other" is their answer in their own words. If they
+close the dialog without answering, nothing is answered: wait for what they type, and do not open
+the same dialog again unasked.
+
+No dialog when nothing waits for the user (`RESUMED`, `STOPPED` you only report, `▶ nothing to
+do`), for a `WAITING` card (that dialog is in the worker's pane, and only the user can answer it
+there), or for a thing you answer in this turn with words the user already gave you.
+
+While a dialog is open this session waits on it: an event that comes meanwhile is held and
+arrives once the dialog is answered, and nothing is lost. A message the user was typing is hidden
+while the dialog is open and is back when it closes; what they type as it opens does not go into
+it (measured 2026-12-11).
 
 ### Sending an answer
 
@@ -546,6 +581,8 @@ table under "How mcv looks to the user".
 - At no time are more than `max_workers` workers active.
 - After `prompt --no-wait`: the state is `working`, or `blocked` (then handle it as a dialog).
 - After every answer: the task's log has an `answered` line for that question id.
+- After every relay that leaves something waiting: a dialog asked for it, unless "Asking in a
+  dialog" names it as an exception.
 - Before the user leaves: list any worker still running and any open question.
 
 ## Rollback

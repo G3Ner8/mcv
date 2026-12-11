@@ -1,9 +1,9 @@
 # mcv
 
-> **Early: in daily use on two projects.** Between 8 and 17 November 2026 mcv ran more than a
-> hundred workers on two real projects, most of them from a task to a merge request, and every
-> release since 0.2.1 comes from what those runs showed (see the [changelog](CHANGELOG.md)). It
-> has been used by one person, on macOS with herdr 0.9.5 only. Expect rough edges.
+> **Early: in daily use on three projects.** Between 8 November and 10 December 2026 mcv started
+> more than 300 workers on three real projects, most of them from a task to a merge request, and
+> every release since 0.2.1 comes from what those runs showed (see the [changelog](CHANGELOG.md)).
+> It has been used by one person, on macOS with herdr 0.9.5 only. Expect rough edges.
 
 mcv lets you run several Claude Code sessions on one project at once, while you talk to only one of
 them.
@@ -107,7 +107,7 @@ the config does not start a worker. Questions arrive labelled by task, for examp
 approves a worker's dialog for you.
 
 Each session opens with one line naming the version it runs, for example
-**`mcv`** `0.3.7 · brewly · herdr 0.9.5 · 0 workers`. A running Claude Code keeps the version it
+**`mcv`** `0.3.8 · brewly · herdr 0.9.5 · 0 workers`. A running Claude Code keeps the version it
 started with: after `/plugin marketplace update mcv`, quit Claude Code and start it again to use
 the new one. `/clear` does not switch (seen: a session stayed on 0.3.2 through `/clear` with
 0.3.3 installed). Workers started after the update get the new version at once, so until then
@@ -122,7 +122,12 @@ averaged 147K cost 21%. Plan, edit trackers and cut releases in another session.
 of work, once every worker is removed, no question is open and nothing waits in the queue,
 `/clear` the coordinator and type `/mcv` again: tasks, logs and the watcher's place are kept on
 disk, but the queue and the questions already shown live only in the conversation. The watcher
-the old conversation left running is replaced by the new one's.
+the old conversation left running is replaced by the new one's, and a watcher stops by itself
+once the project's last worker is removed.
+
+One project has one coordinator at a time: the watcher reports every worker of the project to
+the session that started it. While it runs, `spawn` from another Claude session refuses and says
+which session coordinates the project; work from that one, or stop its watcher if nobody uses it.
 
 Every message mcv shows you starts with the word **`mcv`**, bold and in the code colour, so it
 stands out in a busy session:
@@ -160,7 +165,9 @@ alone in bold or the result in one line, and what waits for you numbered under i
 and reads like an exam paper: a number for each thing to answer, letters for the choices under
 it, each letter with a few words saying what it is and `★` on the worker's pick, then a reply
 you can type as it is. One reply can answer several numbers of a worker; it goes to the worker
-as one message. When two or more workers wait, a short table on top lists them.
+as one message. When two or more workers wait, a short table on top lists them. After the
+message, Claude Code's question dialog asks for the same numbers, so you can pick instead of
+typing; a message you were typing stays and comes back when the dialog closes.
 
 ![The path of a question: the worker writes it to a status log, a watcher sees the new line and wakes the coordinator, which asks you; your answer goes back through the coordinator to the worker](docs/mcv-question.svg)
 
@@ -194,7 +201,9 @@ H remove brewly/cart-fix                     # close it; keeps the branch if it 
 and why, and what to do when one fails. Three things are worth knowing before you need that page:
 
 - **A worker that will not start** is usually at Claude's folder trust dialog, which appears
-  until "Yes" has been picked once for the repository. Pick "Yes" in the worker's herdr pane.
+  until "Yes" has been picked once for the repository. Pick "Yes" in the worker's herdr pane. If
+  the error says its shell had not finished starting, the shell was slow: `remove` the worker and
+  spawn it again.
 - **`remove` keeps a branch that holds work** and refuses a worktree with uncommitted or
   untracked files. Files your `.gitignore` ignores are deleted with the worktree.
 - **Closing a repository's workspace in herdr closes the workers under it.**
