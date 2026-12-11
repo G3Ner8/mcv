@@ -4,7 +4,7 @@ description: Coordinate several Claude Code sessions on one project from this on
 license: MIT
 user-invocable: true
 metadata:
-  version: "0.3.6"
+  version: "0.3.7"
   type: action
   status: experimental
   stack: any (needs herdr >= 0.9.5 with its Claude integration current, jq, git; this session must run inside a herdr pane)
@@ -158,7 +158,7 @@ versions `doctor` printed and the number of tasks under `$MCV_HOME/<project>/tas
 **`mcv`** <mcv> · <project> · herdr <herdr> · <n> workers
 ```
 
-For example **`mcv`** `0.3.6 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
+For example **`mcv`** `0.3.7 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
 span as written here. Never write a version from memory or
 from this file; if `mcv` is `unknown`, show it as it is. The status table's header carries the
 same version.
@@ -221,7 +221,8 @@ there, in one line, but the user chooses.
    worker starts at the remote's tip, its plain `git push` updates the merge request, and its
    rules tell it not to open another. If `spawn` refuses it (the branch is checked out in the
    main checkout, say), tell the user its reason; never work around it with a new branch. Claude's own flags go after `--`; `spawn` refuses `--add-dir` and `--settings`
-   there (either form), and `--base`/`--context` too. It
+   there (either form), and `--base`/`--context` too. Give the Bash call `timeout: 300000`: a
+   slow shell can make `spawn` wait up to 180 seconds for Claude, past the tool's default. It
    prints the task, worktree, branch, base, context and how many files it copied from
    `.worktreeinclude`. If it fails, tell the user its one-line reason. If it says another Claude
    session coordinates the project, that session's watcher would get this worker's events: tell
@@ -230,9 +231,12 @@ there, in one line, but the user chooses.
    the reason ends with the last lines of the worker's pane ("its pane shows: ..."); `BIN/mcv-herdr.sh
    read <project>/<id>` shows more. Describe it. Usually it is Claude's folder trust dialog, whose
    default answer is "No, exit": ask the user to pick "Yes" in the worker's herdr pane, then go on
-   with step 6. It comes once per repository; later workers there start without it. Something the
-   shell asked before Claude started (an update prompt, say) took part of the claude command: tell
-   the user what it asked and how to stop it asking, then `remove` and spawn again. If the user
+   with step 6. It comes once per repository; later workers there start without it. If the
+   reason ends "its shell had not finished starting", the shell was slow, not broken: lines it
+   printed above the command (an update reminder, say) are not the cause. Tell the user it was
+   slow, then `remove` and spawn again. Only when the pane shows the shell asking a question, or a
+   mangled command such as `laude`, did the shell take part of the command: tell the user what it
+   asked and how to stop it asking, then `remove` and spawn again. If the user
    does not want it, offer `remove`. A `spawn` that was cut off before it answered (the call timed
    out or was killed) can be run again as it was: it clears what the first one left. `remove`
    clears it too (`leftover: true`).
@@ -472,7 +476,7 @@ cart-fix's screen`. Never leave the description to show the helper's full path.
 **Where things stand.** One header line, then a table:
 
 ```
-mcv 0.3.6 · shop · 2 workers
+mcv 0.3.7 · shop · 2 workers
 
   worker       repo  branch              state      since  you
   cart-fix     web   fix/cart-total      QUESTION   3m     answer #1

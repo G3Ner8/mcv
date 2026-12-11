@@ -45,8 +45,12 @@
 #       --add-dir (it would let the worker edit that folder) and --settings
 #       (it could override MCV_TASK), as --flag value or --flag=value. If Claude fails to
 #       start (for example at the folder trust dialog, or because the shell
-#       asked something first), the error ends with "its pane shows: " and the
-#       pane's last lines, and the task is left in
+#       asked something first), the error names "its pane shows: " and the
+#       pane's last lines. It waits up to 180 s, the shell's own start
+#       included; when the pane still shows the typed claude command with no
+#       prompt before it, the shell had not finished starting, and the error
+#       ends by saying so: remove the worker and spawn again, since Claude may
+#       still open there. The task is left in
 #       place: once the user lets Claude through in its pane, `prompt` works;
 #       otherwise run `remove` before reusing the id. <project>-<id> must not
 #       be the name of another task or herdr agent.
@@ -1148,17 +1152,28 @@ cmd_spawn() {
       + (if $c == "" then {} else {CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD: "1"} end))}
      + (if $c == "" then {} else {permissions: {deny: ["Edit(/" + $c + "/**)"]}} end)')"
   [[ -z "$context" ]] || ctx_args=(--add-dir "$context")
-  if ! h_try agent start "$name" --kind claude --pane "$pane" --timeout 60000 \
+  # The wait counts the shell's own start as well: herdr types the command
+  # once no program runs in front of the shell, which is also true while the
+  # shell still reads its startup files. One took about 70 s on 2026-12-08,
+  # past the 60 s this was then. herdr answers as soon as Claude is ready, so
+  # a longer limit costs a normal start nothing.
+  if ! h_try agent start "$name" --kind claude --pane "$pane" --timeout 180000 \
     -- ${ctx_args[@]+"${ctx_args[@]}"} --settings "$settings" ${1+"$@"}; then
-    # herdr types the claude command at the pane's shell prompt, so anything
-    # the shell asks first (an update prompt, say) takes part of it, and herdr
-    # only reports a timeout. The pane's last lines show what happened.
-    local msg="$HERR_MSG" screen=""
+    # Anything the shell asks first (an update prompt, say) takes part of the
+    # command, and herdr only reports a timeout. The pane's last lines show
+    # what happened.
+    local msg="$HERR_MSG" lines="" screen="" hint=""
     if h_try pane read "$pane" --source recent-unwrapped --lines 20; then
-      screen="$(printf '%s\n' "$HOUT" | sed -e 's/[[:space:]]*$//' -e '/^$/d' | tail -n 4 \
-        | awk 'NR > 1 { printf " / " } { printf "%s", $0 }')"
+      lines="$(printf '%s\n' "$HOUT" | sed -e 's/[[:space:]]*$//' -e '/^$/d' | tail -n 4)"
+      screen="$(printf '%s\n' "$lines" | awk 'NR > 1 { printf " / " } { printf "%s", $0 }')"
     fi
-    die "herdr agent start: $msg${screen:+; its pane shows: $screen}"
+    # The command as the last line, with no prompt in front of it, is the
+    # terminal's echo of what herdr typed: the shell has not read it yet, and
+    # will run it once it has started, in a pane mcv already gave up on.
+    if [[ "$(printf '%s\n' "$lines" | tail -n 1)" =~ ^claude([[:space:]]|$) ]]; then
+      hint="; its shell had not finished starting, so Claude may still open there later: remove the worker, then spawn again"
+    fi
+    die "herdr agent start: $msg${screen:+; its pane shows: $screen}$hint"
   fi
   rm -f "$dir/starting"
 

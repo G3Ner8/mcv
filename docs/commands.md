@@ -96,6 +96,13 @@ pane's shell prompt. Anything your shell asks first takes part of that command: 
 update question did, and Claude never started. The error then ends with the pane's last lines.
 For oh-my-zsh, set `zstyle ':omz:update' mode reminder` in `~/.zshrc`.
 
+**A slow shell.** herdr types the command once nothing runs in front of the shell, which is also
+true while the shell still reads its startup files. `spawn` waits up to 180 seconds, that start
+included. If the shell is slower still, the pane shows the `claude` command with no prompt before
+it, and the error ends "its shell had not finished starting": Claude may still open in that pane
+later, so `remove` the worker and spawn again. Lines the shell printed before it (an update
+reminder) are not the cause.
+
 ## prompt
 
 `prompt <project>/<id> "<text>"` sends text to a worker and waits until it stops, up to 10
