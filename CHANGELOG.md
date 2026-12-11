@@ -4,6 +4,22 @@ All notable changes to mcv are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and mcv uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.7] - 2026-12-11
+
+### Fixed
+
+- A slow shell failed `spawn` and was blamed on the wrong thing. herdr types the `claude`
+  command once nothing runs in front of the new pane's shell, which is also true while the
+  shell still reads its startup files, and `spawn` waited 60 seconds for all of it. On
+  8 December (carsol) one shell took about 70: `spawn` failed with an oh-my-zsh update reminder
+  above the command, the coordinator asked the user to turn the reminder off, and zsh ran the
+  command 6 seconds after `spawn` had given up. In the three days that reminder showed, 27 other
+  spawns passed. `spawn` now waits up to 180 seconds, which costs a normal start nothing, and
+  when the pane still shows the bare command its error says the shell had not finished starting
+  and to remove the worker and spawn again. The skill no longer treats lines a shell printed
+  as a question it asked, and gives the `spawn` call a 300-second tool timeout so the longer
+  wait is not cut off by the Bash tool's default of 120.
+
 ## [0.3.6] - 2026-12-10
 
 The watcher findings of the same log review, each checked against the coordinators'

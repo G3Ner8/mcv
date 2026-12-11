@@ -223,7 +223,21 @@ out="$(FAKE_FAIL=start FAKE_SCREEN=$'$ \nWould you like to update? [Y/n] c\nzsh:
 expect "a failed start is one line naming herdr's error and the pane's last lines" \
   '[[ $rc -eq 1 && $(printf "%s\n" "$out" | wc -l) -eq 1 && "$out" == *"claude did not start; its pane shows: "*"update? [Y/n] c / zsh: command not found: laude" ]]' "rc=$rc $out"
 expect "the journal has the pane's lines too" 'grep -qF "command not found: laude" "$j"' "$(tail -2 "$j")"
+expect "a start whose shell ran the command says nothing of a slow shell" \
+  '[[ "$out" != *"not finished starting"* ]]' "$out"
+expect "agent start waits up to 180 s, shell start included" \
+  'grep -q "^agent start solo-f1 .*--timeout 180000 " "$FAKE_DIR/calls"' "$(grep '^agent start' "$FAKE_DIR/calls")"
 "$H" remove solo/f1 >/dev/null 2>&1
+
+# herdr types the command as soon as no program runs in front of the shell,
+# which is also true while the shell is still reading its startup files. On
+# 2026-12-08 one took about 70 s: the command sat on the screen with no
+# prompt before it, herdr gave up, and the shell ran it 6 s later.
+out="$(FAKE_FAIL=start FAKE_SCREEN=$'[oh-my-zsh] It\'s time to update! You can do that by running `omz update`\nclaude --add-dir /w --settings \'{}\'\n\n' \
+  "$H" spawn solo f2 "$repo" fix/f2 2>&1)"; rc=$?
+expect "a start cut off while the shell was starting says so, and to remove and spawn again" \
+  '[[ $rc -eq 1 && $(printf "%s\n" "$out" | wc -l) -eq 1 && "$out" == *"its pane shows: "*"claude --add-dir"*"; its shell had not finished starting"*"remove"*"spawn again"* ]]' "rc=$rc $out"
+"$H" remove solo/f2 >/dev/null 2>&1
 
 # remove deletes a branch that never moved from its base, has no upstream
 # and is on no remote: it holds no work, and would block a new spawn of the

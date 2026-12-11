@@ -350,7 +350,7 @@ Measured against herdr 0.9.5 (protocol 22) on macOS, 2026-11-06 and 2026-11-07.
 | Claude exiting in its pane | herdr either drops the agent (`agent_not_found`) or lists it as done but refuses prompts (`agent_not_ready`, or `agent_not_running` as seen after `/exit`). `pane read` still shows the screen. |
 | `worktree remove --workspace <id>` | Removes the worktree and closes the workspace. After the user closes the workspace, it fails with `workspace_not_found`, and git removes the worktree instead. When git fails it answers `worktree_remove_failed` with git's own words and keeps the workspace (seen 2026-11-14 and 11-15: "failed to delete ... Directory not empty", then "is not a working tree" once the folder was gone); `workspace close <id>` then closes that workspace (seen 2026-11-15). |
 | Repository workspaces (2026-11-08, 2026-11-09) | Every worktree workspace sits under a workspace for its repository's main checkout. When none is open, one `worktree create` opens both; `worktree remove` closes only the worktree's. Closing the main-checkout workspace closes its worktree workspaces in the same instant. `workspace list` gives each `worktree.is_linked_worktree`, `checkout_path` and `repo_root`; `pane process-info` gives `shell_pid` and `foreground_process_group_id`, equal when the shell is idle. A label may hold spaces and `/`. |
-| Shell in a new pane | `agent start` types the claude command at the pane's shell prompt. Seen: oh-my-zsh's "update? [Y/n]" prompt took the first `c`, the shell ran `laude`, and `agent start` failed with only `timeout: timed out waiting for agent startup`. |
+| Shell in a new pane | `agent start` types the claude command at the pane's shell prompt. Seen: oh-my-zsh's "update? [Y/n]" prompt took the first `c`, the shell ran `laude`, and `agent start` failed with only `timeout: timed out waiting for agent startup`. It types as soon as no program runs in front of the shell (`agent_pane_busy` otherwise), which is also true while the shell still runs its startup files in itself; the terminal echoes the command at once and the shell runs it when it gets to its prompt (measured 2026-12-11). On 2026-12-08 a shell took about 70 s, past the 60 s spawn then waited; zsh's history shows it ran the command 6 s after herdr gave up. |
 | `status --json`, `integration status` | `doctor` requires herdr >= 0.9.5 and the Claude integration `current`; updating herdr does not refresh the integration. It also prints mcv's own version, read from `.claude-plugin/plugin.json` beside its copy, which the coordinator shows when it opens: a session keeps the helpers it started with (measured: one ran 0.2.0's after 0.2.2 was installed). |
 | `--settings '{"env": ...}'` | Reaches both the hooks and the Bash tool of the worker. |
 
@@ -377,6 +377,9 @@ Not yet observed: whether workers survive with every herdr window closed.
   idle with one pane; one the user has started using stays open, for a later remove.
 - Anything a new pane's shell asks before its prompt (an update check, a plugin question) breaks
   `agent start`. mcv cannot answer it; the error shows it so the user can turn it off.
+- A shell slower to start than the 180 s `spawn` waits fails it, and the command still waits in
+  the pane: the error says so when the pane's last line is the bare `claude` command, and `remove`
+  closes that pane before Claude opens in it.
 - SIGKILL to `spawn` while herdr creates the worktree leaves that worktree and its branch until
   the task is removed or spawned again; nothing clears them on its own.
 

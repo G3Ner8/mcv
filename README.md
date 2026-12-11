@@ -107,7 +107,7 @@ the config does not start a worker. Questions arrive labelled by task, for examp
 approves a worker's dialog for you.
 
 Each session opens with one line naming the version it runs, for example
-**`mcv`** `0.3.6 · brewly · herdr 0.9.5 · 0 workers`. A running Claude Code keeps the version it
+**`mcv`** `0.3.7 · brewly · herdr 0.9.5 · 0 workers`. A running Claude Code keeps the version it
 started with: after `/plugin marketplace update mcv`, quit Claude Code and start it again to use
 the new one. `/clear` does not switch (seen: a session stayed on 0.3.2 through `/clear` with
 0.3.3 installed). Workers started after the update get the new version at once, so until then
