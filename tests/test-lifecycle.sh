@@ -535,5 +535,28 @@ expect "after a note only, the window counts from the last report" \
   '[[ $rc -eq 1 && "$(gets s2)" -eq 1 ]]' "rc=$rc $out gets=$(gets s2)"
 rm -f "$FAKE_DIR/states"
 
+# herdr reports a worker that ended its turn to wait for a background
+# sub-agent as working for as long as that sub-agent runs (its screen says
+# "Waiting for 1 background agent to finish"; measured with herdr 0.9.5). The
+# worker's Stop hook leaves turn-ended in the task folder: with it, a working
+# worker is at its prompt and takes the text. In real runs 32 of 38 answers
+# sent after such a turn end were queued instead, one for 45 minutes.
+mark="$(dirname "$(meta set s2)")/turn-ended"
+: >"$mark"
+: >"$FAKE_DIR/calls"
+out="$(FAKE_AGENT_STATE=working MCV_SETTLE_WAIT=30 "$H" prompt set/s2 "a: push it" --answers q1 --no-wait 2>&1)"; rc=$?
+expect "a working worker whose turn has ended takes the answer" \
+  '[[ $rc -eq 0 && "$(jq -r .answered <<<"$out" 2>/dev/null)" == q1 && "$(jq -r ".queued // empty" <<<"$out" 2>/dev/null)" == "" ]]' "rc=$rc $out"
+expect "it was sent, and herdr was asked once: no wait for a turn that has ended" \
+  '[[ "$(grep -c "^agent prompt set-s2 a: push it" "$FAKE_DIR/calls")" -eq 1 && "$(gets s2)" -eq 1 ]]' "$(cat "$FAKE_DIR/calls")"
+expect "the mark is gone once the text is in: the worker is in a turn again" '[[ ! -e "$mark" ]]'
+: >"$mark"
+out="$(FAKE_AGENT_STATE=blocked "$H" prompt set/s2 "and tag it" --order --no-wait 2>&1)"; rc=$?
+expect "the mark does not open a worker at a dialog" '[[ $rc -eq 0 && -n "$(jq -r ".queued // empty" <<<"$out" 2>/dev/null)" ]]' "rc=$rc $out"
+out="$(FAKE_AGENT_STATE=working MCV_SETTLE_WAIT=0 "$H" remove set/s2 2>&1)"; rc=$?
+expect "remove still refuses it: its sub-agent works in the worktree" \
+  '[[ $rc -eq 1 && "$out" == *"is working"* && -f "$(meta set s2)" ]]' "rc=$rc $out"
+rm -f "$mark"
+
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]

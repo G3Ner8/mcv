@@ -117,6 +117,9 @@ the worker said.
   stops, and the output says `queued`. A worker writes its report a few seconds before its
   turn ends, so one still working within 30 seconds of its last report (a question, a result,
   a wait; not a note) is waited for first (`MCV_SETTLE_WAIT` sets the seconds).
+- **A worker waiting for its own sub-agent is not busy.** herdr reports it as working until the
+  sub-agent is done, but its turn has ended and it sits at its prompt, so the text is sent and
+  the sub-agent runs on. `remove` still refuses it.
 - **`--answers q<n>`** sends an answer and records it: as answered when it went in, as pending
   when the worker is busy. `--order` does the same for an order that answers nothing. Given
   more than once (`--answers q1 --answers q2`), one text answers several ids in one send: the

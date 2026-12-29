@@ -68,6 +68,13 @@
 #                                      also leaves <task>/rules-loaded, and adds
 #                                      the session's transcript path to
 #                                      <task>/transcripts
+#   mcv-status --turn-end              Stop: leave <task>/turn-ended, which says
+#                                      the worker is at its prompt even while
+#                                      herdr reports it working (it waits for a
+#                                      background sub-agent); prints nothing
+#   mcv-status --turn-start            UserPromptSubmit: take <task>/turn-ended
+#                                      away; prints nothing. Both ignore a
+#                                      sub-agent's hooks (agent_id in the input)
 #   mcv-status --deny-ask              PreToolUse on AskUserQuestion: refuse it
 #   mcv-status --guard-git             PreToolUse on Bash: refuse a git command
 #                                      that pushes to a branch other than the
@@ -638,6 +645,31 @@ case "${1:-}" in
     fi
     jq -cn --arg ctx "$(contract_text)" \
       '{hookSpecificOutput: {hookEventName: "SessionStart", additionalContext: $ctx}}'
+    ;;
+
+  # The worker's Stop and UserPromptSubmit hooks. herdr reads a worker's
+  # state off its screen, and a worker that has ended its turn to wait for a
+  # background sub-agent shows "Waiting for 1 background agent to finish",
+  # which herdr reports as working until the sub-agent is done. So the task
+  # folder says whether the turn has ended: turn-ended is there from Stop
+  # until the next UserPromptSubmit, which Claude runs for a typed prompt, a
+  # sub-agent's report and a background command's notice alike (measured
+  # with Claude Code 2.1.358). A sub-agent's own hooks run in the same
+  # session with agent_id in their input and are not the worker's turn.
+  # Both print nothing: output from Stop or UserPromptSubmit would reach the
+  # model.
+  --turn-end|--turn-start)
+    is_task "${MCV_TASK:-}" || exit 0
+    if [[ ! -t 0 ]]; then
+      sub="$(jq -r '.agent_id // empty' 2>/dev/null || true)"
+      [[ -z "$sub" ]] || exit 0
+    fi
+    tdir="$MCV_HOME/${MCV_TASK%%/*}/tasks/${MCV_TASK#*/}"
+    if [[ "$1" == --turn-end ]]; then
+      : >"$tdir/turn-ended" 2>/dev/null || true
+    else
+      rm -f "$tdir/turn-ended" 2>/dev/null || true
+    fi
     ;;
 
   --deny-ask)

@@ -35,8 +35,11 @@
 #                                      dialog without going on (No or Esc in its pane), or a
 #                                      wait it announced has lasted past the limit: read its screen
 #   mcv<id> · DELIVER <qid> · <answer>  an answer or an order (o1, o2, ...) kept as
-#                                      pending, now that the worker has stopped:
-#                                      send it, then record it
+#                                      pending, now that the worker has stopped,
+#                                      or has ended its turn to wait for a
+#                                      background sub-agent (herdr still reports
+#                                      it working; <task>/turn-ended, left by its
+#                                      Stop hook, says so): send it, then record it
 #   mcv<id> · GONE · ...                the worker's pane is no longer there (not while
 #                                      spawn is still starting it)
 # A log kind this list does not name is printed in capitals the same way.
@@ -433,13 +436,22 @@ poll() {
       # turn on the delivered answer can end before the coordinator records
       # it as answered, and that stop must not send it again. A send that
       # failed is recorded as a new pending line.
-      local delivered=0
-      if [[ "$status" == "done" || "$status" == idle ]]; then
+      #
+      # A worker that ended its turn to wait for a background sub-agent
+      # stays working for herdr until the sub-agent is done (its screen says
+      # so, and herdr reads the screen), so that stop is never seen here. Its
+      # Stop hook leaves turn-ended in the task folder until its next turn
+      # begins: while it is there the worker is at its prompt, and what is
+      # pending goes back. In a real run an answer waited 45 minutes behind
+      # such a worker, across two restarts of the watcher.
+      local delivered=0 between=0
+      [[ "$status" == working && -e "$tdir/turn-ended" ]] && between=1
+      if [[ "$status" == "done" || "$status" == idle || $between == 1 ]]; then
         local stopnow=0 pend line
         if [[ "$prev" != "done" && "$prev" != idle ]] || [[ "$status" == "done" && "$seq" != "$prev_seq" ]]; then
           stopnow=1
         fi
-        if (( stopnow || owe )); then
+        if (( stopnow || owe || between )); then
           pend="$(awk -F'\t' -v dl="$dl" '
             $2 == "pending"  { if (!($3 in p)) order[++n] = $3; p[$3] = $4; at[$3] = NR }
             $2 == "answered" { delete p[$3] }

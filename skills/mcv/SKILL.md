@@ -4,7 +4,7 @@ description: Coordinate several Claude Code sessions on one project from this on
 license: MIT
 user-invocable: true
 metadata:
-  version: "0.3.8"
+  version: "0.3.9"
   type: action
   status: experimental
   stack: any (needs herdr >= 0.9.5 with its Claude integration current, jq, git; this session must run inside a herdr pane)
@@ -158,7 +158,7 @@ versions `doctor` printed and the number of tasks under `$MCV_HOME/<project>/tas
 **`mcv`** <mcv> · <project> · herdr <herdr> · <n> workers
 ```
 
-For example **`mcv`** `0.3.8 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
+For example **`mcv`** `0.3.9 · shop · herdr 0.9.5 · 0 workers`, the word `mcv` bold inside a code
 span as written here. Never write a version from memory or
 from this file; if `mcv` is `unknown`, show it as it is. The status table's header carries the
 same version.
@@ -476,7 +476,7 @@ cart-fix's screen`. Never leave the description to show the helper's full path.
 **Where things stand.** One header line, then a table:
 
 ```
-mcv 0.3.8 · shop · 2 workers
+mcv 0.3.9 · shop · 2 workers
 
   worker       repo  branch              state      since  you
   cart-fix     web   fix/cart-total      QUESTION   3m     answer #1
@@ -541,7 +541,9 @@ it (measured 2026-12-11).
    - `"queued": "q<n>"`: the worker was busy (it did not end its turn after asking), nothing was
      sent, and the answer is kept. Tell the user it goes in when the worker stops. Do not retry
      and do not just wait: the watcher prints `DELIVER q<n>` as soon as the worker stops (at
-     once if it already has), and you send it then.
+     once if it already has), and you send it then. A worker that ended its turn to wait for
+     its own sub-agent is not busy, though herdr shows it as working: the text goes in, and a
+     queued one comes back as `DELIVER` while it still waits.
    - an error: nothing was sent and nothing recorded; act on what it says.
    Never record an answer you send with a second command (`mcv-status ... answered`): a send
    that was refused would then stand in the log as answered (seen in a real run).

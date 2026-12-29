@@ -26,8 +26,10 @@ trap 'rm -rf "$home"' EXIT
 cd "$home" || exit 1
 
 expect "hooks.json exists and parses" 'jq -e . "$HOOKS" >/dev/null 2>&1'
-expect "only SessionStart and PreToolUse hooks" \
-  '[[ "$(jq -r ".hooks | keys | join(\" \")" "$HOOKS" 2>/dev/null)" == "PreToolUse SessionStart" ]]'
+expect "only SessionStart, PreToolUse, Stop and UserPromptSubmit hooks" \
+  '[[ "$(jq -r ".hooks | keys | join(\" \")" "$HOOKS" 2>/dev/null)" == "PreToolUse SessionStart Stop UserPromptSubmit" ]]'
+expect "Stop and UserPromptSubmit have no matcher" \
+  '[[ "$(jq -r "[.hooks.Stop[0].matcher, .hooks.UserPromptSubmit[0].matcher] | map(. // \"none\") | join(\" \")" "$HOOKS" 2>/dev/null)" == "none none" ]]'
 expect "SessionStart has no matcher, so it runs on every source" \
   '[[ "$(jq -r ".hooks.SessionStart[0].matcher // \"none\"" "$HOOKS" 2>/dev/null)" == none ]]'
 expect "PreToolUse matches AskUserQuestion, then Bash" \
@@ -36,8 +38,22 @@ expect "PreToolUse matches AskUserQuestion, then Bash" \
 session_cmd="$(jq -r '.hooks.SessionStart[0].hooks[0].command' "$HOOKS" 2>/dev/null)"
 pre_cmd="$(jq -r '.hooks.PreToolUse[0].hooks[0].command' "$HOOKS" 2>/dev/null)"
 bash_cmd="$(jq -r '.hooks.PreToolUse[1].hooks[0].command' "$HOOKS" 2>/dev/null)"
+stop_cmd="$(jq -r '.hooks.Stop[0].hooks[0].command' "$HOOKS" 2>/dev/null)"
+submit_cmd="$(jq -r '.hooks.UserPromptSubmit[0].hooks[0].command' "$HOOKS" 2>/dev/null)"
 run() { env CLAUDE_PLUGIN_ROOT="$ROOT" MCV_HOME="$home" "$@"; }
 push_main='{"tool_name":"Bash","cwd":"/","tool_input":{"command":"git push --force origin main"}}'
+stop_in='{"hook_event_name":"Stop","stop_hook_active":false}'
+submit_in='{"hook_event_name":"UserPromptSubmit","prompt":"next"}'
+
+# The two turn hooks, unset or set to no task: silent, exit 0.
+for t in "-u MCV_TASK" "MCV_TASK=" "MCV_TASK=acme/t1" "MCV_TASK=garbage"; do
+  # shellcheck disable=SC2086
+  out="$(run env $t sh -c "$stop_cmd" <<<"$stop_in" 2>&1)"; rc=$?
+  expect "Stop with '$t' and no task: silent, exit 0" '[[ $rc -eq 0 && -z "$out" ]]' "rc=$rc $out"
+  # shellcheck disable=SC2086
+  out="$(run env $t sh -c "$submit_cmd" <<<"$submit_in" 2>&1)"; rc=$?
+  expect "UserPromptSubmit with '$t' and no task: silent, exit 0" '[[ $rc -eq 0 && -z "$out" ]]' "rc=$rc $out"
+done
 
 # Unset: silent, exit 0, nothing written. The Bash hook gets a command it
 # would refuse for a worker.
@@ -92,6 +108,23 @@ done
 want="$(printf '/x/s1.jsonl\n/x/s2.jsonl')"
 got="$(cat "$home/acme/tasks/t1/transcripts" 2>/dev/null)"
 expect "SessionStart records each transcript path once" '[[ "$got" == "$want" ]]' "$got"
+
+# Stop marks the worker's turn as ended and UserPromptSubmit takes the mark
+# away: herdr goes on reporting a worker as working while it waits at its
+# prompt for a background sub-agent, so the task folder has to say so. A
+# sub-agent's hooks run in the same session, with agent_id in their input
+# (measured with Claude Code 2.1.358); they say nothing about the worker's turn.
+mark="$home/acme/tasks/t1/turn-ended"
+out="$(run MCV_TASK=acme/t1 sh -c "$stop_cmd" <<<'{"hook_event_name":"Stop","agent_id":"a1"}' 2>&1)"; rc=$?
+expect "Stop from a sub-agent: no mark, silent" '[[ $rc -eq 0 && -z "$out" && ! -e "$mark" ]]' "rc=$rc $out"
+out="$(run MCV_TASK=acme/t1 sh -c "$stop_cmd" <<<"$stop_in" 2>&1)"; rc=$?
+expect "Stop with MCV_TASK: the turn is marked as ended, silently" '[[ $rc -eq 0 && -z "$out" && -f "$mark" ]]' "rc=$rc $out"
+out="$(run MCV_TASK=acme/t1 sh -c "$submit_cmd" <<<'{"hook_event_name":"UserPromptSubmit","agent_id":"a1"}' 2>&1)"; rc=$?
+expect "UserPromptSubmit from a sub-agent: the mark stays" '[[ $rc -eq 0 && -z "$out" && -f "$mark" ]]' "rc=$rc $out"
+out="$(run MCV_TASK=acme/t1 sh -c "$submit_cmd" <<<"$submit_in" 2>&1)"; rc=$?
+expect "UserPromptSubmit with MCV_TASK: the mark is gone, silently" '[[ $rc -eq 0 && -z "$out" && ! -e "$mark" ]]' "rc=$rc $out"
+out="$(run MCV_TASK=acme/t1 sh -c "$stop_cmd" </dev/null 2>&1)"; rc=$?
+expect "Stop with no input still marks the turn" '[[ $rc -eq 0 && -z "$out" && -f "$mark" ]]' "rc=$rc $out"
 
 printf '\n%d passed, %d failed\n' "$pass" "$fail"
 [[ $fail -eq 0 ]]
