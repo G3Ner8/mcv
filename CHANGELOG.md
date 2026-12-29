@@ -4,6 +4,23 @@ All notable changes to mcv are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and mcv uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.3.9] - 2026-12-29
+
+### Fixed
+
+- An answer waited behind a worker that was not busy. A worker that ends its turn to wait for a
+  background sub-agent shows "Waiting for 1 background agent to finish" at its prompt, and herdr
+  reports that as working until the sub-agent is done. `prompt` therefore queued the answer, and
+  the watcher, which also goes by herdr's state, printed no `DELIVER`. In the real runs 32 of 38
+  texts sent after such a turn end were queued (none of 152 after a turn that started a
+  background command), and one answer waited 45 minutes while the worker finished the work
+  without it. A worker's Stop hook now leaves `turn-ended` in its task folder and its
+  UserPromptSubmit hook removes it. While it is there, `prompt` sends to a worker herdr reports
+  as working, without the settle wait, and the watcher prints what is pending as `DELIVER`.
+  Tried on a real worker first: a text sent while its sub-agent ran was answered and the
+  sub-agent ran on. `remove` still refuses such a worker. Workers started by an older mcv have
+  no such hooks and behave as before; the fix applies to workers spawned after the update.
+
 ## [0.3.8] - 2026-12-11
 
 ### Fixed

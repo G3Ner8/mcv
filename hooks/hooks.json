@@ -11,6 +11,26 @@
         ]
       }
     ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${MCV_TASK:-}\" ] || exit 0; exec \"${CLAUDE_PLUGIN_ROOT}/bin/mcv-status\" --turn-end"
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "[ -n \"${MCV_TASK:-}\" ] || exit 0; exec \"${CLAUDE_PLUGIN_ROOT}/bin/mcv-status\" --turn-start"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "AskUserQuestion",

@@ -30,7 +30,7 @@ relies on. Why it is built this way is in the decision records, [docs/adr/](adr/
 | `bin/mcv-herdr.sh` | Every herdr call: `doctor`, `spawn`, `prompt`, `read`, `agents`, `remove`. Owns task state; journals each spawn, prompt and remove. | herdr, git |
 | `bin/mcv-status` | A worker's reports, the coordinator's answers and journal notes, the text the hooks give a worker, and the git guard. | the status log, the journal |
 | `bin/mcv-watch` | One event stream for the Monitor tool: new log lines and worker state changes worth a coordinator turn. | status logs; `mcv-herdr.sh agents` |
-| `hooks/hooks.json` | SessionStart gives a worker its rules; PreToolUse refuses a worker's AskUserQuestion (the coordinator uses it to ask the user), and on Bash refuses git commands past the worker's branch. Opt-in. | `mcv-status` |
+| `hooks/hooks.json` | SessionStart gives a worker its rules; PreToolUse refuses a worker's AskUserQuestion (the coordinator uses it to ask the user), and on Bash refuses git commands past the worker's branch; Stop and UserPromptSubmit keep `turn-ended` in the task folder. Opt-in. | `mcv-status` |
 
 herdr does the process work (worktrees, panes, starting Claude, delivering prompts, reporting
 state); mcv keeps the bookkeeping (which task each worker has, its questions and answers).
@@ -83,7 +83,9 @@ state); mcv keeps the bookkeeping (which task each worker has, its questions and
    the task stays, for `remove`.
 3. **Work.** The worker's SessionStart hook prints its rules, leaves `rules-loaded` in the task
    folder and adds the session's transcript path (from the hook's input) to `transcripts`;
-   `prompt` refuses a worker without `rules-loaded`, whose Claude did not load the plugin. The
+   `prompt` refuses a worker without `rules-loaded`, whose Claude did not load the plugin. Its
+   Stop hook leaves `turn-ended` there and its UserPromptSubmit hook removes it (Watcher events,
+   below). The
    worker reports through `mcv-status`; a `needs-decision` prints a question id and the worker
    ends its turn, and a `done` prints the ids its `--needs` got. A need still open keeps its id:
    the worker's rules say not to ask it again in a later `done` (it did in 28 real tasks' worth
@@ -139,6 +141,7 @@ $MCV_HOME/
     meta                              JSON, written whole and renamed into place
     starting                          present until Claude has started
     rules-loaded                      left by the worker's SessionStart hook
+    turn-ended                        there from the worker's Stop hook to its next UserPromptSubmit
     transcripts                       the worker's Claude transcript paths, one per session
     status.log                        one event per line
     status.log.lock/pid               held during one write to the log
@@ -231,9 +234,31 @@ mcv <id> · GONE · ...                (gone) the worker no longer runs Claude
 
 `DELIVER` goes out when the worker stops (reaches done or idle from another state, or ends another
 turn) while an answer is pending, or at once when the answer is recorded after it stopped; it
-replaces the `STOPPED` of that stop. `RESUMED` is the one change to working that is printed: from
-blocked. Without it a coordinator last told "blocked" kept asking the user to approve a dialog
-they had already answered in the pane (seen in the first real run). A dialog left for idle or
+replaces the `STOPPED` of that stop.
+
+**A turn that ended behind "working".** herdr reads a worker's state off its screen. A worker that
+ends its turn to wait for a background sub-agent shows `Waiting for 1 background agent to finish`,
+and herdr 0.9.5 reports that as working (rule `background_agents_working`, confirmed with `herdr
+agent explain --file`) until the sub-agent is done. So `prompt` queued answers for a worker that
+sat at its prompt, and no `DELIVER` came. In the real runs, of the texts sent more than 5 seconds
+after a worker's turn had ended, 32 of 38 were queued when that turn had started a sub-agent,
+none of 152 when it had started a background command, and 9 of 625 otherwise; one answer waited
+45 minutes across two watcher restarts while the worker finished the work without it. The
+worker's own hooks say what herdr cannot: Stop leaves `turn-ended` in the task folder and
+UserPromptSubmit takes it away. Measured with Claude Code 2.1.358 on a trial worker: Stop ran at
+each turn end, UserPromptSubmit ran for a text sent through herdr, for the sub-agent's report and
+for a background command's notice, and a text sent while the sub-agent ran was answered while the
+sub-agent ran on. A sub-agent's hooks run in the same session with `agent_id` in their input and
+are ignored. With `turn-ended` present, a working worker counts as stopped for `prompt` (which
+then also skips the settle wait and removes the mark once the text is in) and for `DELIVER`;
+`remove`, `STOPPED` and the timed wait still go by herdr's state. A worker started by an older
+mcv has no such hooks and behaves as before. Known gap: another plugin's Stop hook that sends the
+worker back to work leaves the mark until that work ends, and a text sent in between is queued by
+Claude itself and read at the worker's next step.
+
+`RESUMED` is the one change to working that is printed: from blocked. Without it a coordinator
+last told "blocked" kept asking the user to approve a dialog they had already answered in the
+pane (seen in the first real run). A dialog left for idle or
 done prints `STOPPED` marked as such, even for a worker that owed nothing before: the user picked
 No there or pressed Esc, and Claude ended the turn at its prompt. Until 0.3.5 that went unsaid: in
 a real run (2026-11-26) the user pressed No on a push dialog by mistake and the coordinator, last

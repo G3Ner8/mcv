@@ -106,6 +106,10 @@
 #       of its last report (a question, done, failed, blocked or waiting; not
 #       a note) is waited for first, asked once a second: it writes the report
 #       a moment before its turn ends. Busy is what it still is after that.
+#       A worker herdr reports working whose turn has ended (turn-ended in
+#       its task folder, left by its Stop hook: it waits at its prompt for a
+#       background sub-agent) is not busy: the text is sent, with no wait.
+#       remove still refuses such a worker.
 #   read <project>/<id> [<lines>]
 #       Print the last lines of the worker's terminal (default 80), plain text,
 #       also after Claude has exited there.
@@ -246,6 +250,8 @@ jfield() { jq -r "$2 // empty" <<<"$1" 2>/dev/null || true; }
 SETTLE="${MCV_SETTLE_WAIT:-30}"
 settle() { # <task dir> <agent name>
   [[ "$status" == working && "$SETTLE" =~ ^[0-9]+$ ]] || return 0
+  # The worker's Stop hook has already said its turn ended.
+  [[ ! -e "$1/turn-ended" ]] || return 0
   local last age s
   last="$(awk -F'\t' '$2 ~ /^(needs-decision|done|failed|blocked|waiting)$/ { t = $1 } END { print t }' \
     "$1/status.log" 2>/dev/null || true)"
@@ -260,7 +266,7 @@ settle() { # <task dir> <agent name>
     s="$(jfield "$HOUT" .result.agent.agent_status)"
     [[ -n "$s" ]] || return 0
     status="$s"
-    [[ "$status" == working ]] || return 0
+    [[ "$status" == working && ! -e "$1/turn-ended" ]] || return 0
   done
 }
 
@@ -1252,7 +1258,20 @@ cmd_prompt() {
   status="$(jfield "$HOUT" .result.agent.agent_status)"
   [[ -n "$status" ]] || die "herdr agent get gave unexpected output"
   settle "$d" "$name"
-  if [[ "$status" != idle && "$status" != "done" ]]; then
+  # herdr reads the state off the screen, and a worker that ended its turn
+  # to wait for a background sub-agent shows "Waiting for 1 background agent
+  # to finish": working, for as long as the sub-agent runs (herdr 0.9.5,
+  # rule background_agents_working). The worker's Stop hook leaves
+  # turn-ended and its UserPromptSubmit hook takes it away, so with it a
+  # working worker is at its prompt and takes the text; a trial worker
+  # answered such a text and its sub-agent ran on. In real runs 32 of 38
+  # answers sent after a turn that started a sub-agent were queued instead,
+  # one for 45 minutes. A dialog (blocked) is never opened this way.
+  local stopped=""
+  if [[ "$status" == idle || "$status" == "done" ]] || [[ "$status" == working && -e "$d/turn-ended" ]]; then
+    stopped=1
+  fi
+  if [[ -z "$stopped" ]]; then
     # Behind Claude's folder trust question herdr reports idle or blocked,
     # and the SessionStart hook has not run yet.
     [[ -f "$d/rules-loaded" ]] \
@@ -1290,8 +1309,9 @@ cmd_prompt() {
     die "herdr agent prompt: $HERR_MSG"
   fi
   # A worker that failed to start (e.g. at a trust dialog) and was then let
-  # through by the user has started after all.
-  rm -f "$d/starting"
+  # through by the user has started after all. And the text began a turn:
+  # the worker's UserPromptSubmit hook says so too, a moment later.
+  rm -f "$d/starting" "$d/turn-ended"
   status="$(jfield "$HOUT" .result.agent.agent_status)"
   # The text itself is in the worker's transcript; its length is enough here.
   for a in $answers; do

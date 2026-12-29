@@ -355,6 +355,35 @@ expect "sent orders are not delivered again" '[[ -z "$out" ]]' "$out"
 agents "b:p1,done,5,brew-j|b:p2,done,2,brew-k|b:p3,idle,2,brew-l"
 rm -rf "$MCV_HOME/brew/tasks/m"
 
+# A worker that ends its turn to wait for a background sub-agent stays
+# working for herdr until that sub-agent is done, so its stop is never seen.
+# Its Stop hook leaves turn-ended in the task folder, and that is the stop:
+# a real answer waited 45 minutes behind such a worker with no deliver event.
+btask n b:p5
+agents "b:p1,done,5,brew-j|b:p2,done,2,brew-k|b:p3,idle,2,brew-l|b:p5,working,1,brew-n"
+bpoll >/dev/null
+bsay n needs-decision "Fix the card too?"
+bpoll >/dev/null
+bpend n q1 "yes, in this lot"
+out="$(bpoll)"
+expect "pending while the worker is in its turn: no event" '[[ -z "$out" ]]' "$out"
+: >"$MCV_HOME/brew/tasks/n/turn-ended"
+out="$(bpoll)"
+expect "still working for herdr, but its turn has ended: the answer is delivered" \
+  '[[ "$out" == *"brew/n${TAB}deliver${TAB}q1${TAB}yes, in this lot" && $(count "$out") -eq 1 ]]' "$out"
+out="$(bpoll)"
+expect "and not again on the next poll" '[[ -z "$out" ]]' "$out"
+bpend n - "also run the gates"
+out="$(bpoll)"
+expect "an order queued after that is delivered at once" \
+  '[[ "$out" == *"brew/n${TAB}deliver${TAB}o1${TAB}also run the gates" && $(count "$out") -eq 1 ]]' "$out"
+rm -f "$MCV_HOME/brew/tasks/n/turn-ended"
+bpend n - "then push"
+out="$(bpoll)"
+expect "back in a turn (the mark is gone): a new order waits" '[[ -z "$out" ]]' "$out"
+agents "b:p1,done,5,brew-j|b:p2,done,2,brew-k|b:p3,idle,2,brew-l"
+rm -rf "$MCV_HOME/brew/tasks/n"
+
 # A watcher started later shows a pending answer as deliver, not the question
 # again, so the user is not asked twice.
 export MCV_WATCH_STATE="$root/state4"
